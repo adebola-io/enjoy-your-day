@@ -1,8 +1,8 @@
 .backButton {
   position: relative;
   display: grid;
-  width: 40px;
-  height: 40px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   margin-top: calc(var(--block-padding) * 0.2);
   border: none;
   color: inherit;

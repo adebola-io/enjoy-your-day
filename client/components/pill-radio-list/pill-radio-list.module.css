@@ -60,6 +60,12 @@
     color: light-dark(white, Canvas);
   }
 
+  /* The radio itself is hidden, so the pill shows keyboard focus. */
+  &:has(:focus-visible) {
+    outline: var(--focus-ring-width) solid currentColor;
+    outline-offset: calc(var(--focus-ring-width) * -3);
+  }
+
   &:not(:last-child) {
     border-color: light-dark(var(--space-cadet-500), var(--space-cadet-100));
   }

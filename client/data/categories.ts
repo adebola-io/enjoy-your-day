@@ -31,7 +31,7 @@ import { BuildingsIcon } from '#/components/icons/buildings';
 import { HeartAndArrowIcon } from '#/components/icons/heart-and-arrow';
 import { AirplaneIcon } from '#/components/icons/airplane';
 import type { IconProps } from '#/components/icons/props';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import type { JSX } from 'retend/jsx-runtime';
 import { HeartIcon } from '#/components/icons/heart';
 
 export type Category = {

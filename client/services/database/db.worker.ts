@@ -1,12 +1,13 @@
-import { insightsHistory, insightsOverview } from './insights';
+import { serveWorker } from '#/library/bridge';
 import {
   autoCompleteGoals,
+  getGoalByUuid,
   getSearchExample,
   recommendGoals,
   recordGoalState,
   updateGoalsList,
-  getGoalByUuid,
 } from './goals';
+import { insightsHistory, insightsOverview } from './insights';
 import {
   getDeviceToken,
   getUserUuid,
@@ -15,12 +16,10 @@ import {
   storeDeviceToken,
   updateUsername,
 } from './settings';
-import { Bridge } from '#/library/bridge';
+import type { Db } from './types';
 
-console.log('[db] Initializing');
-
-Bridge.receiver('db', {
-  echo: async (data) => data.message,
+const handlers: Db.MessageHandlerMap = {
+  echo: async (data) => data.message.value,
   ping: async () => 'pong',
 
   'goals.today': recommendGoals,
@@ -39,4 +38,6 @@ Bridge.receiver('db', {
   'metadata.uuid': getUserUuid,
   'metadata.store.deviceToken': storeDeviceToken,
   'metadata.get.deviceToken': getDeviceToken,
-});
+};
+
+serveWorker(handlers);

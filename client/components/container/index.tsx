@@ -1,22 +1,15 @@
-import { appendChild, setAttributeFromProps } from '@adbl/unfinished';
-import type { JSX } from '@adbl/unfinished/jsx-dev-runtime';
+import type { JSX } from 'retend/jsx-runtime';
 import classes from './container.module.css';
 
 export type ContainerProps = JSX.IntrinsicElements['div'] & {
-  as?: keyof HTMLElementTagNameMap;
-  children?: unknown;
+  children?: JSX.Children;
 };
 
-export function Container(props: ContainerProps): JSX.Template {
-  const { children, as: tagname = 'div', ...rest } = props;
-  const container = document.createElement(tagname);
-  for (const [key, value] of Object.entries(rest)) {
-    if (key === 'class') {
-      setAttributeFromProps(container, key, [classes.container, value]);
-      continue;
-    }
-    setAttributeFromProps(container, key, value);
-  }
-  appendChild(container, tagname, children);
-  return container;
+export function Container(props: ContainerProps) {
+  const { children, class: className, ...rest } = props;
+  return (
+    <div {...rest} class={[classes.container, className]}>
+      {children}
+    </div>
+  );
 }

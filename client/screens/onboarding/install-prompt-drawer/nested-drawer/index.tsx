@@ -1,67 +1,64 @@
 import { BottomDrawer } from '#/components/bottom-drawer';
-import type { IconProps } from '#/components/icons/props';
 import { Button } from '#/components/button';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import type { IconProps } from '#/components/icons/props';
 import { getInstallInstructions } from '#/data/install-instructions';
-import { removeRouteQuery, useRouteQuery } from '@adbl/iota/utils/router';
-import { For, If } from '@adbl/unfinished';
+import { useQuery } from '#/library/route-query';
+import { Cell, For, If } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
 import classes from './nested-drawer.module.css';
 
 interface InstallInstructionsDrawerProps {
-  shrinkTarget?: string;
+  shrinkTarget?: string | string[];
   children?: JSX.Children;
 }
 
 export const installInstructionsDrawerQuery = 'nested-install-prompt-drawer';
-export async function InstallationInstructionsDrawer(
+
+const toggleNestedDrawerAttribute = (value: boolean) => {
+  document.body.toggleAttribute('data-nested-drawer-is-open', value);
+};
+
+export function InstallationInstructionsDrawer(
   props: InstallInstructionsDrawerProps
 ) {
-  const instructions = await getInstallInstructions();
-  if (instructions === undefined) return <></>;
+  const { shrinkTarget, children } = props;
+  const query = useQuery();
+  const isOpen = query.has(installInstructionsDrawerQuery);
+  const instructions = Cell.derivedAsync(() => getInstallInstructions());
 
-  const isOpen = useRouteQuery(installInstructionsDrawerQuery);
-
-  const toggleNestedDrawerAttribute = (value: boolean) => {
-    document.body.toggleAttribute('data-nested-drawer-is-open', value);
-  };
-
-  const closeDrawer = async () => {
-    await removeRouteQuery(installInstructionsDrawerQuery, isOpen);
-  };
+  const closeDrawer = () => query.remove(installInstructionsDrawerQuery);
 
   isOpen.runAndListen(toggleNestedDrawerAttribute);
-  const heading = `Install with ${instructions.name}.`;
-  const paragraph = 'Follow these steps to install Enjoy Your Day:';
 
-  return (
+  return If(instructions, (details) => (
     <BottomDrawer
-      class={classes.nestedDrawer}
-      shrinkTarget={props.shrinkTarget}
+      shrinkTarget={shrinkTarget}
       open={isOpen}
+      class={classes.nestedDrawer}
       onClose={closeDrawer}
       onBeforeClose={toggleNestedDrawerAttribute}
     >
-      <h3 class={classes.heading}>{heading}</h3>
-      {If(props.children, () => (
-        <>{props.children}</>
-      ))}
-      <p class={classes.paragraph}>{paragraph}</p>
+      <h3 class={classes.heading}>Install with {details.name}.</h3>
+      {children}
+      <p class={classes.paragraph}>
+        Follow these steps to install Enjoy Your Day:
+      </p>
       <ol>
-        {For(instructions.instructions, (instruction) => (
+        {For(details.instructions, (instruction) => (
           <ListItem Icon={instruction.icon} text={instruction.title} />
         ))}
       </ol>
       <Button
-        class={classes.closeButton}
         variant="secondary"
         rounded
         vibrate
+        class={classes.closeButton}
         onClick={closeDrawer}
       >
         Close
       </Button>
     </BottomDrawer>
-  );
+  ));
 }
 
 interface ListItemProps {

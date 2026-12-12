@@ -32,7 +32,7 @@
   grid-area: 1 / 1;
   translate: 0 calc(var(--goal-card-border-radius) * 1.5);
 
-  & > li {
+  & > li:not(.navigationButtons) {
     --apparent-index: calc(var(--total) - var(--index));
     position: sticky;
     top: calc((var(--index) + 1) * var(--goal-card-height) * 0.1);
@@ -223,4 +223,9 @@
 
 .btnIcon {
   width: calc(var(--base-font-size) * 1.2);
+}
+
+/* Holds the arrows inside the list without adding a box to its layout. */
+.navigationButtons {
+  display: contents;
 }

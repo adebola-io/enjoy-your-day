@@ -46,7 +46,8 @@ html.low-end .waiting-screen__loader {
   display: none;
 }
 
-body:has(#waiting-screen) > unfinished-router-outlet {
+/* Returning users: the app stays hidden until the waiting screen is gone. */
+:root[data-view='app'] body:has(#waiting-screen) > #app {
   display: none;
 }
 

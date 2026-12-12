@@ -1,0 +1,5 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": ["./node_modules/retend-oxlint-plugin/recommended.json"],
+  "ignorePatterns": ["dist", "dev-dist", "public", "node_modules"]
+}

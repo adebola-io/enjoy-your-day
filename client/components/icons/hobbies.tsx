@@ -6,6 +6,7 @@ export function HobbiesIcon(props: IconProps) {
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 63 63"
       fill="none"
+      aria-hidden="true"
       {...props}
     >
       <g xmlns="http://www.w3.org/2000/svg" clip-path="url(#clip0_311_282)">

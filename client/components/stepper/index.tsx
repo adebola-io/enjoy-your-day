@@ -1,10 +1,11 @@
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
-import classes from './stepper.module.css';
+import { Cell } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
 import CaretRightIcon from '../icons/caret-right';
+import classes from './stepper.module.css';
 
 type DivProps = Omit<JSX.IntrinsicElements['div'], 'children'>;
 export interface StepperProps extends DivProps {
-  children?: unknown;
+  children?: JSX.Children;
   forwardsEnabled?: JSX.ValueOrCell<boolean>;
   backwardsEnabled?: JSX.ValueOrCell<boolean>;
   onBackwards?: () => void;
@@ -24,17 +25,33 @@ export function Stepper(props: StepperProps) {
   return (
     <div
       {...rest}
-      class={[classes.stepper, className]}
       data-forwards-enabled={forwardsEnabled}
       data-backwards-enabled={backwardsEnabled}
+      class={[classes.stepper, className]}
     >
-      <button class={classes.button} type="button" onClick={onBackwards}>
+      <button
+        type="button"
+        title="Previous day"
+        disabled={toDisabled(backwardsEnabled)}
+        class={classes.button}
+        onClick={onBackwards}
+      >
         <CaretRightIcon class={classes.icon} />
       </button>
       {children}
-      <button class={classes.button} type="button" onClick={onForwards}>
+      <button
+        type="button"
+        title="Next day"
+        disabled={toDisabled(forwardsEnabled)}
+        class={classes.button}
+        onClick={onForwards}
+      >
         <CaretRightIcon class={[classes.icon, classes.buttonRightIcon]} />
       </button>
     </div>
   );
+}
+
+function toDisabled(enabled: JSX.ValueOrCell<boolean>) {
+  return Cell.isCell(enabled) ? Cell.derived(() => !enabled.get()) : !enabled;
 }

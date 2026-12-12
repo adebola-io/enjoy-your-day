@@ -1,94 +1,98 @@
-import BarChartIcon from '#/components/icons/bar-chart';
-import AnchorIcon from '#/components/icons/anchor';
-import TrophyIcon from '#/components/icons/trophy';
-import CalendarIcon from '#/components/icons/calendar';
-import StackIcon from '#/components/icons/stack';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
 import { BottomDrawer } from '#/components/bottom-drawer';
-import type { InsightCardDetails } from '#/services/database/types';
-import { Cell } from '@adbl/cells';
-import { useRouter } from '@adbl/unfinished/router';
-import { loadIconDataUrlEager } from '#/components/icon';
 import { Button } from '#/components/button';
-import { If, Switch } from '@adbl/unfinished';
-import { NoOp, toKebabCase } from '#/library/utils';
+import { iconToDataUrl } from '#/components/icon';
+import AnchorIcon from '#/components/icons/anchor';
+import BarChartIcon from '#/components/icons/bar-chart';
+import CalendarIcon from '#/components/icons/calendar';
+import type { IconProps } from '#/components/icons/props';
+import StackIcon from '#/components/icons/stack';
+import TrophyIcon from '#/components/icons/trophy';
+import { useQuery } from '#/library/route-query';
+import { toKebabCase } from '#/library/utils';
+import type { InsightCardDetails } from '#/services/database/types';
+import { Cell, If, Switch } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
 import classes from './card-drawer.module.css';
-import { useRouteQuery } from '@adbl/iota/utils/router';
-import { defer } from '@adbl/iota/utils/misc';
 
 export interface CardDrawerProps {
   cards: InsightCardDetails[];
 }
 
-const icons: Record<string, () => JSX.Template> = {
-  'bar-chart': () => <BarChartIcon class={classes.icon} />,
-  anchor: () => <AnchorIcon class={classes.icon} />,
-  trophy: () => <TrophyIcon class={classes.icon} />,
-  calendar: () => <CalendarIcon class={classes.icon} />,
-  stack: () => <StackIcon class={classes.icon} />,
+const iconComponents: Record<string, (props: IconProps) => JSX.Template> = {
+  'bar-chart': BarChartIcon,
+  anchor: AnchorIcon,
+  trophy: TrophyIcon,
+  calendar: CalendarIcon,
+  stack: StackIcon,
 };
+
+const icons = Object.fromEntries(
+  Object.entries(iconComponents).map(([name, IconComponent]) => [
+    name,
+    () => <IconComponent class={classes.icon} />,
+  ])
+);
 
 export function CardDrawer(props: CardDrawerProps) {
   const { cards } = props;
-  const router = useRouter();
-  const route = router.getCurrentRoute();
-  const isOpen = useRouteQuery('card');
+  const query = useQuery();
+  const isOpen = query.has('card');
+  const cardName = query.get('card');
+  // The card is only replaced when another one opens, so the content does
+  // not blank out while the drawer animates closed.
   const card = Cell.source<InsightCardDetails | undefined>(undefined);
-
-  const goBackToInsights = () => {
-    return router.navigate('/insights');
-  };
-
-  // This is a unidirectional effect so that the card is not
-  // automatically unset when the drawer closes, leading to
-  // glitches in the drawer content as it animates out.
-  isOpen.runAndListen((drawerIsOpen) => {
-    defer(() => {
-      if (!drawerIsOpen) return;
-      card.value = cards.find(
-        (c) => toKebabCase(c.name) === route.value.query.get('card')
-      );
-    });
-  });
+  const backgroundImage = Cell.source('none');
+  const backgroundUrls = new Map<string, string>();
 
   const openCardName = Cell.derived(
-    () => `${toKebabCase(card.value?.name ?? '')}-open`
+    () => `${toKebabCase(card.get()?.name ?? '')}-open`
   );
-  const openCardValue = Cell.derived(() => card.value?.value);
-  const openCardLabel = Cell.derived(() => card.value?.name);
-  const cardIconName = Cell.derived(() => card.value?.icon ?? '');
-  const cardIcon = Cell.derived(() => icons[card.value?.icon ?? '']);
-  const cardSuffix = Cell.derived(() => card.value?.suffix);
-  const cardDescription = Cell.derived(() => card.value?.description);
-  const backgroundColor = Cell.derived(() => card.value?.color);
-  const backgroundImage = Cell.derived(
-    () => `url('${loadIconDataUrlEager(cardIcon.value)}')`
-  );
+  const openCardValue = Cell.derived(() => String(card.get()?.value ?? ''));
+  const openCardLabel = Cell.derived(() => card.get()?.name ?? '');
+  const cardIconName = Cell.derived(() => card.get()?.icon ?? '');
+  const cardSuffix = Cell.derived(() => card.get()?.suffix ?? '');
+  const cardDescription = Cell.derived(() => card.get()?.description ?? '');
+  const backgroundColor = Cell.derived(() => card.get()?.color ?? '');
+
+  const goBackToInsights = () => query.remove('card');
+
+  cardName.runAndListen((name) => {
+    if (!name) return;
+    const next = cards.find((c) => toKebabCase(c.name) === name);
+    if (!next) return;
+    card.set(next);
+    let url = backgroundUrls.get(next.icon);
+    if (url === undefined) {
+      url = iconToDataUrl(iconComponents[next.icon]);
+      backgroundUrls.set(next.icon, url);
+    }
+    backgroundImage.set(url ? `url('${url}')` : 'none');
+  });
 
   return (
     <BottomDrawer
-      class={classes.drawerContainer}
       open={isOpen}
+      shrinkTarget="insightsContainer"
+      class={classes.drawerContainer}
       onClose={goBackToInsights}
-      shrinkTarget="#insightsContainer"
       style={{ backgroundColor }}
     >
       <div class={classes.overlay} style={{ backgroundImage }} />
-      {Switch(cardIconName, icons, NoOp)}
+      {Switch(cardIconName, icons, () => null)}
       <output id={openCardName} class={classes.value}>
         {openCardValue}{' '}
         {If(cardSuffix, (value) => (
           <span class={classes.suffix}>{value}</span>
         ))}
       </output>
-      <label class={classes.label} for={openCardName}>
+      <label for={openCardName} class={classes.label}>
         {openCardLabel}
       </label>
       <p class={classes.description}>{cardDescription}</p>
       <Button
-        class={classes.button}
         variant="outlined"
         rounded
+        class={classes.button}
         onClick={goBackToInsights}
       >
         Close

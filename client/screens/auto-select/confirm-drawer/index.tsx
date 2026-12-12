@@ -1,123 +1,122 @@
+import { useAppState } from '#/data/app-state';
 import { BottomDrawer } from '#/components/bottom-drawer';
-import { PadLockIcon } from '#/components/icons/padlock';
 import { Loader } from '#/components/loader';
-import { Button } from '#/components/button';
-import { dailyGoals, dailyGoalsDateStamp } from '#/data/state';
-import type { GoalProps, GoalStateSerialized } from '#/data/entities';
-import { NoOp } from '#/library/utils';
-import { Cell, type SourceCell } from '@adbl/cells';
-import { Switch } from '@adbl/unfinished';
-import { Temporal } from 'temporal-polyfill';
-import classes from './confirm-drawer.module.css';
+import { GoalsAlreadySetError, saveGoalsForToday } from '#/data/daily';
+import type { GoalPropsSerialized } from '#/data/entities';
+import { useQuery } from '#/library/route-query';
+import { wait } from '#/library/utils';
 import { triggerNotification } from '#/services/notifications';
-import { useResourceState } from '@adbl/iota/hooks/use-resource-state';
-import { removeRouteQuery, useRouteQuery } from '@adbl/iota/utils/router';
-
-function transformToGoalState(goal: GoalProps): GoalStateSerialized {
-  const dateAdded = new Date(goal.dateAdded).toISOString();
-  return {
-    goal: { ...goal, categories: Array.from(goal.categories), dateAdded },
-    state: 'scheduled',
-    updatedAt: null,
-  };
-}
-
-async function saveGoalsForToday(goals: GoalProps[]) {
-  await new Promise((resolve) => setTimeout(resolve, 2000));
-  dailyGoals.value = goals.map(transformToGoalState);
-  dailyGoalsDateStamp.value = Temporal.Now.plainDateISO().toString();
-  return true;
-}
+import { Cell, onSetup, Switch } from 'retend';
+import classes from './confirm-drawer.module.css';
+import { SaveError, SavePrompt } from './save-states';
 
 export interface ConfirmDrawerProps {
-  goals: SourceCell<GoalProps[] | null>;
+  goals: Cell<GoalPropsSerialized[]>;
+  /** Called right before this drawer saves the plan. */
+  onSaveStart?: () => void;
 }
 
+type SaveState = 'prompt' | 'pending' | 'error' | 'done';
+
+/** Every query the auto-select flow can add; all are cleared on success. */
+export const AUTO_SELECT_QUERIES = [
+  'confirm',
+  'search',
+  'stage',
+  'cards-view',
+  'auto-select',
+];
+
 export function ConfirmDrawer(props: ConfirmDrawerProps) {
-  const drawerIsOpen = useRouteQuery('confirm');
-  const goals = Cell.derived(() => props.goals.value ?? []);
-  const resource = Cell.async(saveGoalsForToday);
-  const state = useResourceState(resource);
-  const drawerClosable = Cell.derived(() => !resource.pending.value);
+  const { goals, onSaveStart } = props;
+  const appState = useAppState();
+  const query = useQuery();
+  const drawerIsOpen = query.has('confirm');
+  const saveState = Cell.source<SaveState>('prompt');
+  const errorMessage = Cell.source('');
+  const isPending = Cell.derived(() => saveState.get() === 'pending');
+  const drawerClosable = Cell.derived(() => !isPending.get());
   const shouldStaggerChildren = Cell.derived(() => {
-    const resourceIsPending = resource.pending.value;
-    const drawerOpen = drawerIsOpen.value;
-    return drawerOpen && !resourceIsPending;
+    return drawerIsOpen.get() && !isPending.get();
+  });
+  // The old drawer state names are kept for the stylesheet.
+  const dialogState = Cell.derived(() => {
+    const state = saveState.get();
+    if (state === 'prompt') return 'inert';
+    if (state === 'done') return 'success';
+    return state;
   });
 
-  const handleDrawerClose = async () => {
-    await removeRouteQuery('confirm', drawerIsOpen);
-  };
+  const handleDrawerClose = () => query.remove('confirm');
 
   const saveGoals = async () => {
-    await resource.run(goals.value);
-    await handleDrawerClose();
-    await new Promise((r) => setTimeout(r, 200)); // TODO: remove this
-    triggerNotification({
-      title: 'Godspeed! ✨',
-      body: 'Your goals for today have been set. Good luck.',
-    });
-    // TODO: using router.navigate('/home') leads to a bug where
-    // the browser goes back more than expected.
-    await removeRouteQuery('card-view');
-    await removeRouteQuery('stage');
-    await removeRouteQuery('auto-select');
+    // A second tap while saving must not save twice.
+    if (saveState.get() === 'pending' || saveState.get() === 'done') return;
+    saveState.set('pending');
+    onSaveStart?.();
+    try {
+      // The short minimum keeps the saving state from flashing.
+      await Promise.all([saveGoalsForToday(appState, goals.get()), wait(1200)]);
+      saveState.set('done');
+      triggerNotification(appState, {
+        title: 'Godspeed! ✨',
+        body: 'Your goals for today have been set. Good luck.',
+      });
+      await query.remove(...AUTO_SELECT_QUERIES);
+    } catch (error) {
+      if (error instanceof GoalsAlreadySetError) {
+        saveState.set('done');
+        await query.remove(...AUTO_SELECT_QUERIES);
+        return;
+      }
+      Cell.batch(() => {
+        errorMessage.set(
+          error instanceof Error ? error.message : String(error)
+        );
+        saveState.set('error');
+      });
+    }
   };
 
-  resource.pending.listen((isPending) => {
-    document.body.toggleAttribute('data-dialog-is-pending', isPending);
-  });
+  const Prompt = () => <SavePrompt onConfirm={saveGoals} />;
 
-  const Prompt = () => {
-    return (
-      <>
-        <PadLockIcon class={classes.padlock} />
-        <h2 class={classes.heading}>Almost There...</h2>
-        <p class={classes.text}>
-          Once set, these goals cannot be changed until the day is over. Are you
-          ready?
-        </p>
-        <Button variant="secondary" rounded onClick={saveGoals}>
-          Yes
-        </Button>
-      </>
-    );
-  };
-
-  const Pending = () => {
-    return (
-      <>
-        <Loader class={classes.loader} />
-        <p class={classes.loadingText}>Saving your goals...</p>
-      </>
-    );
-  };
-
-  const ErrorOccurred = () => (
+  const Pending = () => (
     <>
-      <h2 class={classes.heading}>An Error Occurred.</h2>
-      <p class={classes.text}>{resource.error.value?.message}</p>
-      <Button variant="secondary" rounded onClick={saveGoals}>
-        Try Again
-      </Button>
+      <Loader class={classes.loader} />
+      <p class={classes.loadingText}>Saving your goals...</p>
     </>
   );
 
+  const ErrorOccurred = () => (
+    <SaveError message={errorMessage} onRetry={saveGoals} />
+  );
+
+  drawerIsOpen.listen((open) => {
+    // Reopening after an error starts from the prompt again.
+    if (open && saveState.get() === 'error') saveState.set('prompt');
+  });
+  isPending.listen((pending) => {
+    document.body.toggleAttribute('data-dialog-is-pending', pending);
+  });
+  onSetup(() => () => {
+    document.body.removeAttribute('data-dialog-is-pending');
+  });
+
   return (
     <BottomDrawer
-      class={classes.container}
       open={drawerIsOpen}
       closable={drawerClosable}
-      onClose={handleDrawerClose}
-      shrinkTarget="#goalCardsView, #autoSelectEdit"
-      data-dialog-state={state}
+      shrinkTarget={['goalCardsView', 'autoSelectEdit']}
+      data-dialog-state={dialogState}
       data-stagger-children={shouldStaggerChildren}
+      class={classes.container}
+      onClose={handleDrawerClose}
     >
-      {Switch(state, {
-        inert: Prompt,
+      {Switch(saveState, {
+        prompt: Prompt,
         pending: Pending,
         error: ErrorOccurred,
-        success: NoOp,
+        done: () => null,
       })}
     </BottomDrawer>
   );

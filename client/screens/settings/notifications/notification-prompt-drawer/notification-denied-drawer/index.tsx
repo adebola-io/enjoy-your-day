@@ -1,27 +1,27 @@
 import { BottomDrawer } from '#/components/bottom-drawer';
-import XIcon from '#/components/icons/x';
 import { Button } from '#/components/button';
-import { removeRouteQuery, useRouteQuery } from '@adbl/iota/utils/router';
+import XIcon from '#/components/icons/x';
+import { useQuery } from '#/library/route-query';
 import classes from './notification-denied-drawer.module.css';
 
 export const notificationDeniedDrawerQuery = 'notifications-denied-drawer';
-export default function NotificationDeniedDrawer() {
-  const drawerIsOpen = useRouteQuery(notificationDeniedDrawerQuery);
-  const handleDrawerClose = async () => {
-    await removeRouteQuery(notificationDeniedDrawerQuery, drawerIsOpen);
-  };
 
-  const toggleNestedDrawerAttribute = (value: boolean) => {
-    document.body.toggleAttribute('data-nested-drawer-is-open', value);
-  };
+const toggleNestedDrawerAttribute = (value: boolean) => {
+  document.body.toggleAttribute('data-nested-drawer-is-open', value);
+};
+
+export default function NotificationDeniedDrawer() {
+  const query = useQuery();
+  const drawerIsOpen = query.has(notificationDeniedDrawerQuery);
+  const handleDrawerClose = () => query.remove(notificationDeniedDrawerQuery);
 
   drawerIsOpen.listen(toggleNestedDrawerAttribute);
 
   return (
     <BottomDrawer
-      class={classes.drawer}
-      shrinkTarget="#notificationsPrompt"
+      shrinkTarget="notificationsPrompt"
       open={drawerIsOpen}
+      class={classes.drawer}
       onClose={handleDrawerClose}
       onBeforeClose={toggleNestedDrawerAttribute}
     >
@@ -32,9 +32,9 @@ export default function NotificationDeniedDrawer() {
         privacy settings to enable them.
       </p>
       <Button
-        class={classes.button}
         rounded
         variant="secondary"
+        class={classes.button}
         onClick={handleDrawerClose}
       >
         Close

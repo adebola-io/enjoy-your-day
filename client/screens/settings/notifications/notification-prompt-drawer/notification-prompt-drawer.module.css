@@ -6,12 +6,8 @@
   --before-bell-shake-time: calc(
     var(--drawer) + var(--line-duration) * 0.75 + var(--phone-duration)
   );
-  --total-bell-shake-time: calc(
-    var(--before-bell-shake-time) + var(--bell-shake-duration) * 0.35
-  );
-  --total-bell-time: calc(
-    var(--total-bell-shake-time) + var(--default-duration)
-  );
+  --total-bell-shake-time: calc(var(--before-bell-shake-time) + var(--bell-shake-duration) * 0.35);
+  --total-bell-time: calc(var(--total-bell-shake-time) + var(--default-duration));
   --date-fade-in-time: calc(var(--default-duration) * 2.5);
   --before-notification-time: var(--total-bell-time);
   --drawer-open-position-y: 5%;
@@ -57,7 +53,7 @@
     height: 4px;
     border-radius: 4px;
     background: white;
-    content: '';
+    content: "";
   }
 
   [data-open] &::after {
@@ -103,7 +99,8 @@
   padding: 5%;
   border: calc(var(--phone-size) * 0.02) solid;
   border-radius: 50%;
-  animation: var(--pop) calc(var(--default-duration) * 2),
+  animation:
+    var(--pop) calc(var(--default-duration) * 2),
     var(--nothing) calc(var(--default-duration) * 5);
 
   .phone:not([data-notifications-enabled]) & {
@@ -117,10 +114,9 @@
   opacity: 0;
 
   [data-open] & {
-    animation: var(--shake) var(--bell-shake-duration)
-        var(--before-bell-shake-time) linear,
-      var(--fade-in-from-top) var(--default-duration)
-        var(--total-bell-shake-time) reverse backwards;
+    animation:
+      var(--shake) var(--bell-shake-duration) var(--before-bell-shake-time) linear,
+      var(--fade-in-from-top) var(--default-duration) var(--total-bell-shake-time) reverse backwards;
   }
 }
 
@@ -129,8 +125,7 @@
 .notifications {
   [data-open] & {
     --starting-fade-position-y: calc(var(--phone-size) * 0.175);
-    animation: var(--fade-in-from-bottom) var(--date-fade-in-time)
-      var(--total-bell-time) backwards;
+    animation: var(--fade-in-from-bottom) var(--date-fade-in-time) var(--total-bell-time) backwards;
   }
 }
 
@@ -158,10 +153,7 @@
 
   [data-open] & {
     animation: var(--pop) var(--notification-duration)
-      calc(
-        var(--before-notification-time) + var(--index) *
-          var(--notification-duration) * 0.25
-      )
+      calc(var(--before-notification-time) + var(--index) * var(--notification-duration) * 0.25)
       backwards;
   }
 }

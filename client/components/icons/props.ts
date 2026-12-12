@@ -1,4 +1,4 @@
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import type { JSX } from 'retend/jsx-runtime';
 
 export type IconProps = JSX.IntrinsicElements['svg'] & {
   secondaryColor?: string;

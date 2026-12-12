@@ -1,6 +1,6 @@
-import type { InsightsOverview } from '#/services/database/types';
 import { InsightCard } from '#/components/insight-card';
-import { For } from '@adbl/unfinished';
+import type { InsightsOverview } from '#/services/database/types';
+import { For } from 'retend';
 import { CardDrawer } from './card-drawer';
 import classes from './overview.module.css';
 

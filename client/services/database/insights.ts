@@ -1,8 +1,9 @@
 import { Temporal } from 'temporal-polyfill';
 import { cardDescriptionGenerator as cardDesc } from './card-description';
 import { dexie } from './dexie';
-import type { HistoryChartItem, InsightsOverview, Db } from './types';
+import type { HistoryChartItem, Db, UserBadge } from './types';
 import type { GoalState } from '../../data/entities';
+import { parseLocalDateTime } from '#/library/time';
 
 type InsightsOverviewHandler = Db.Handler<Db.Requests.GetInsightsOverview>;
 type InsightsHistoryHandler = Db.Handler<Db.Requests.GetInsightsHistory>;
@@ -20,80 +21,80 @@ export const insightsOverview: InsightsOverviewHandler = async (data) => {
   let completedInEvenings = 0;
   let totalGoalsCompleted = 0;
   let totalGoalsCommittedTo = 0;
-
-  let streakCounter = 0;
-  const longestStreak: number = 0;
-  let longestStreakStart: string | undefined = undefined;
-  let longestStreakEnd: string | undefined = undefined;
-
   let unfinishedGoals = 0;
-  let dailyCompletionRate = 0;
 
-  const users = await dexie.userMetadata.toArray();
-  const user = users[0];
-  const startDate = Temporal.ZonedDateTime.from(user.startDate);
+  let currentStreak = 0;
+  let currentStreakStart: string | undefined;
+  let longestStreak = 0;
+  let longestStreakStart: string | undefined;
+  let longestStreakEnd: string | undefined;
+
+  let completionRateSum = 0;
+  let daysWithGoals = 0;
+
+  const today = Temporal.Now.zonedDateTimeISO();
+  const startDate = (await userStartDate()) ?? today;
   const startDateStr = startDate.toLocaleString('en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
-
-  const today = Temporal.Now.zonedDateTimeISO();
   const timeSinceStart = today.since(startDate, { largestUnit: 'days' });
 
-  let i = 0;
-  while (previousRecords[i]) {
-    const record = previousRecords[i];
-    const previous = previousRecords[i - 1];
-    if (previous && !isDayBefore(previous.date, record.date)) {
-      streakCounter = 0;
-    }
-
+  let previousDate: string | undefined;
+  for (const record of previousRecords) {
+    const totalOnDay = record.goalStates.length;
+    if (totalOnDay === 0) continue;
     let completedOnDay = 0;
-    let totalOnDay = 0;
 
     for (const goalState of record.goalStates) {
-      totalOnDay++;
-
       if (goalState.state !== 'completed') {
         unfinishedGoals++;
         continue;
       }
-
       completedOnDay++;
-
-      if (!goalState.updatedAt) continue;
-
-      const time = Temporal.PlainDateTime.from(goalState.updatedAt);
-      if (time.hour >= 17) completedInEvenings++;
-      else if (time.hour >= 12) completedInMornings++;
+      const time = goalState.updatedAt
+        ? parseLocalDateTime(goalState.updatedAt)
+        : null;
+      if (!time) continue;
+      if (time.hour < 12) completedInMornings++;
+      else if (time.hour >= 17) completedInEvenings++;
     }
+
     totalGoalsCommittedTo += totalOnDay;
     totalGoalsCompleted += completedOnDay;
+    completionRateSum += (completedOnDay / totalOnDay) * 100;
+    daysWithGoals++;
 
+    // A streak is a run of consecutive days where every goal was completed.
+    const continuesStreak =
+      previousDate !== undefined && isDayBefore(previousDate, record.date);
     if (completedOnDay === totalOnDay) {
-      if (streakCounter === 0) {
-        longestStreakStart = record.date;
+      if (!continuesStreak || currentStreak === 0) {
+        currentStreak = 0;
+        currentStreakStart = record.date;
       }
-      streakCounter++;
-      longestStreakEnd = record.date;
+      currentStreak++;
+      if (currentStreak > longestStreak) {
+        longestStreak = currentStreak;
+        longestStreakStart = currentStreakStart;
+        longestStreakEnd = record.date;
+      }
     } else {
-      streakCounter = 0;
+      currentStreak = 0;
     }
-
-    dailyCompletionRate =
-      (Math.round((completedOnDay / totalOnDay) * 100) + dailyCompletionRate) /
-      2;
-
-    i++;
+    previousDate = record.date;
   }
+
+  const dailyCompletionRate =
+    daysWithGoals === 0 ? 0 : completionRateSum / daysWithGoals;
 
   for (const goalState of todaysData) {
     totalGoalsCommittedTo++;
     if (goalState.state === 'completed') totalGoalsCompleted++;
   }
 
-  let userBadge: InsightsOverview['userBadge'];
+  let userBadge: UserBadge;
   switch (true) {
     case timeSinceStart.days <= 3:
       userBadge = {
@@ -111,20 +112,20 @@ export const insightsOverview: InsightsOverviewHandler = async (data) => {
           "You've spent some time on this app, but you are still cautious and careful. I respect that!",
       };
       break;
-    case totalGoalsCompleted < totalGoalsCommittedTo / 2:
-      userBadge = {
-        icon: 'bed',
-        name: 'Dreamer.',
-        description:
-          'You tend to commit to a lot more than you can complete. Try to go easy on yourself!',
-      };
-      break;
     case totalGoalsCompleted < totalGoalsCommittedTo / 5:
       userBadge = {
         icon: 'sloth',
         name: 'Slow and Steady.',
         description:
           "You're not very good at completing your goals. I'm sure you'll get better with time!",
+      };
+      break;
+    case totalGoalsCompleted < totalGoalsCommittedTo / 2:
+      userBadge = {
+        icon: 'bed',
+        name: 'Dreamer.',
+        description:
+          'You tend to commit to a lot more than you can complete. Try to go easy on yourself!',
       };
       break;
     case completedInMornings > totalGoalsCommittedTo / 1.5:
@@ -143,19 +144,19 @@ export const insightsOverview: InsightsOverviewHandler = async (data) => {
           'You seem to complete most goals in the evenings and at nighttime. Love that for you!',
       };
       break;
-    case dailyCompletionRate > 75:
-      userBadge = {
-        icon: 'spartan-helmet',
-        name: 'Titan.',
-        description: 'You have a very high daily completion rate. Well done!',
-      };
-      break;
     case totalGoalsCommittedTo > 200 && dailyCompletionRate > 90:
       userBadge = {
         icon: 'medal',
         name: 'OverAchiever.',
         description:
           'Many goals committed, many goals completed. You are a master!',
+      };
+      break;
+    case dailyCompletionRate > 75:
+      userBadge = {
+        icon: 'spartan-helmet',
+        name: 'Titan.',
+        description: 'You have a very high daily completion rate. Well done!',
       };
       break;
     default:
@@ -194,13 +195,14 @@ export const insightsOverview: InsightsOverviewHandler = async (data) => {
         icon: 'trophy',
         color: '#2d0a62',
         description: cardDesc.longestStreak(
+          longestStreak,
           longestStreakStart,
           longestStreakEnd
         ),
       },
       {
         name: 'Average Completion Rate',
-        value: dailyCompletionRate.toFixed(2),
+        value: dailyCompletionRate.toFixed(1),
         suffix: '%',
         icon: 'calendar',
         color: '#253a54',
@@ -217,6 +219,28 @@ export const insightsOverview: InsightsOverviewHandler = async (data) => {
     ],
   };
 };
+
+/** When the user started, or null when there is no readable record. */
+async function userStartDate() {
+  const user = await dexie.userMetadata.toCollection().first();
+  if (!user) return null;
+  try {
+    return Temporal.ZonedDateTime.from(user.startDate);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The earliest day worth showing in the history: the day the user started,
+ * or the oldest recorded day if that is earlier.
+ */
+async function firstHistoryDate() {
+  const started = (await userStartDate())?.toPlainDate().toString();
+  const oldest = (await dexie.history.orderBy('date').first())?.date;
+  if (!started) return oldest ?? null;
+  return oldest && oldest < started ? oldest : started;
+}
 
 export const insightsHistory: InsightsHistoryHandler = async (data) => {
   const { start, end } = data.message;
@@ -275,5 +299,5 @@ export const insightsHistory: InsightsHistoryHandler = async (data) => {
     });
     nextDate = nextDate.subtract({ days: 1 });
   }
-  return { maxChartValue, chartData };
+  return { maxChartValue, chartData, firstDate: await firstHistoryDate() };
 };

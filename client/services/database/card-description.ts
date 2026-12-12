@@ -14,23 +14,18 @@ export const cardDescriptionGenerator = {
     return `Since you started using this app on ${startDate}, you have committed to ${value} ${noun}.`;
   },
 
-  longestStreak: (start?: string, end?: string) => {
-    if (!start || !end) return 'You do not have a streak yet.';
-
-    const startDate = Temporal.PlainDate.from(start);
-    const endDate = Temporal.PlainDate.from(end);
-    const diff = startDate.until(endDate, { largestUnit: 'days' });
-
-    if (diff.days === 0) return 'You do not have a longest streak yet.';
-
-    const startDateString = startDate.toLocaleString('en-US', {
-      dateStyle: 'long',
-    });
-    const endDateString = endDate.toLocaleString('en-US', {
-      dateStyle: 'long',
-    });
-
-    return `Your longest streak is ${diff.days} days, from ${startDateString} to ${endDateString}.`;
+  longestStreak: (length: number, start?: string, end?: string) => {
+    if (length === 0 || !start || !end) {
+      return 'You do not have a streak yet. Complete every goal in a day to start one.';
+    }
+    const format = (date: string) =>
+      Temporal.PlainDate.from(date).toLocaleString('en-US', {
+        dateStyle: 'long',
+      });
+    if (length === 1) {
+      return `Your longest streak is 1 day, on ${format(start)}.`;
+    }
+    return `Your longest streak is ${length} days, from ${format(start)} to ${format(end)}.`;
   },
 
   dailyCompletionRate(rate: number) {

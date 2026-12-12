@@ -316,3 +316,18 @@
 #start-screen .start-screen__start-button .hourglass-loader {
   display: none;
 }
+
+/* The illustrations' endless loops stop for people who ask for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  #start-screen .illustration__left-star,
+  #start-screen .illustration__right-star,
+  #start-screen .start-screen__illustration,
+  #start-screen .illustration__line-2 {
+    animation: none;
+  }
+}
+
+/* The welcome screen is dark whatever the theme. */
+#start-screen {
+  --focus-ring-color: var(--white);
+}

@@ -1,4 +1,5 @@
 .drawer {
+  outline: none;
   position: fixed;
   z-index: 999;
   overflow: hidden;

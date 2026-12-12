@@ -1,65 +1,64 @@
+import { useAppState } from '#/data/app-state';
 import { BottomDrawer } from '#/components/bottom-drawer';
-import type { GoalPropsSerialized } from '#/data/entities';
-import { getGoalByUuid } from '#/services/database';
-import { Cell } from '@adbl/cells';
-import {
-  getRouteQueryValue,
-  removeRouteQuery,
-  useRouteQuery,
-} from '@adbl/iota/utils/router';
-import classes from './goal-forfeit.module.css';
 import { Button } from '#/components/button';
-import { dailyGoals } from '#/data/state';
+import { forfeitGoal } from '#/data/daily';
+
+import { useQuery } from '#/library/route-query';
 import { vibrate } from '#/library/utils';
-import { drawerQuery } from '#/screens/extra-goals/goal-details';
+import { Cell } from 'retend';
+import classes from './goal-forfeit.module.css';
 
 export const goalForfeitDrawerQuery = 'goal-forfeit';
-export default function GoalForfeitDrawer() {
-  const isOpen = useRouteQuery(goalForfeitDrawerQuery);
-  const goalUuid = getRouteQueryValue(goalForfeitDrawerQuery);
-  const drawerRef = Cell.source<HTMLDialogElement | null>(null);
-  const goal = Cell.source<GoalPropsSerialized | null>(null);
-  const goalInstruction = Cell.derived(() => goal.value?.instruction);
 
-  const toggleNestedDrawerAttribute = (value: boolean) => {
-    document.body.toggleAttribute('data-nested-drawer-is-open', value);
-  };
+const toggleNestedDrawerAttribute = (value: boolean) => {
+  document.body.toggleAttribute('data-nested-drawer-is-open', value);
+};
 
-  const handleDrawerClose = async () => {
-    await removeRouteQuery(goalForfeitDrawerQuery);
-  };
+export interface GoalForfeitDrawerProps {
+  /** The query that keeps the goal-details drawer open behind this one. */
+  detailsQuery: string;
+}
+
+export default function GoalForfeitDrawer(props: GoalForfeitDrawerProps) {
+  const { detailsQuery } = props;
+  const appState = useAppState();
+  const { dailyGoals } = appState;
+  const query = useQuery();
+  const isOpen = query.has(goalForfeitDrawerQuery);
+  const goalUuid = query.get(goalForfeitDrawerQuery);
+  // The goal is one of today's goals, so it is read from the list instead
+  // of fetched: nothing can arrive late or out of order.
+  const lastUuid = Cell.source<string | null>(goalUuid.peek());
+  const goalInstruction = Cell.derived(() => {
+    const uuid = lastUuid.get();
+    const goal = dailyGoals.get().find((g) => g.goal.uuid === uuid);
+    return goal?.goal.instruction ?? '';
+  });
+
+  const handleDrawerClose = () => query.remove(goalForfeitDrawerQuery);
 
   const completeForfeit = async () => {
-    const goalState = dailyGoals.value.find(
-      (goal) => goal.goal.uuid === goalUuid.value
-    );
-    if (!goalState) return;
-    goalState.state = 'forfeited';
-
+    const uuid = goalUuid.peek();
+    if (!uuid) return;
+    forfeitGoal(appState, uuid);
     vibrate([100, 500, 100]);
-
-    // TODO: using router.navigate('/home') leads to a bug where
-    // the browser goes back more than expected.
-    await handleDrawerClose();
-    await removeRouteQuery(drawerQuery);
+    // Both drawers close in one navigation, so history only moves once.
+    await query.remove(goalForfeitDrawerQuery, detailsQuery);
   };
 
-  isOpen.runAndListen(toggleNestedDrawerAttribute);
-  goalUuid.runAndListen(async (uuid) => {
-    if (!uuid) return;
-    goal.value = await getGoalByUuid(uuid);
-    // The drawer content is meant to automatically scroll into view,
-    // but the goal data may not have loaded before that happens.
-    drawerRef.value?.firstElementChild?.scrollIntoView();
+  goalUuid.listen((uuid) => {
+    // Keeps the text while the drawer animates closed.
+    if (uuid) lastUuid.set(uuid);
   });
+  isOpen.runAndListen(toggleNestedDrawerAttribute);
 
   return (
     <BottomDrawer
-      class={classes.container}
       open={isOpen}
-      onClose={handleDrawerClose}
-      shrinkTarget="#goalDetailsDrawer"
+      shrinkTarget="goalDetailsDrawer"
       data-uuid={goalUuid}
+      class={classes.container}
+      onClose={handleDrawerClose}
       onBeforeClose={toggleNestedDrawerAttribute}
     >
       <h2 class={classes.heading}>Forfeit Goal.</h2>
@@ -67,17 +66,17 @@ export default function GoalForfeitDrawer() {
         You are about to forfeit this goal: {goalInstruction}
       </p>
       <Button
-        class={classes.cancelBtn}
         variant="primary"
         rounded
+        class={classes.cancelBtn}
         onClick={handleDrawerClose}
       >
         Cancel
       </Button>
       <Button
         variant="secondary"
-        class={classes.forfeitBtn}
         rounded
+        class={classes.forfeitBtn}
         onClick={completeForfeit}
       >
         Forfeit

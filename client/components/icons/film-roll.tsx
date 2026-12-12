@@ -6,6 +6,7 @@ export function FilmRollIcon(props: IconProps) {
       viewBox="0 0 42 38"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
       {...props}
     >
       <path

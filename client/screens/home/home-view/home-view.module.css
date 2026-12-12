@@ -4,6 +4,11 @@
   display: grid;
   overflow-x: hidden;
   overflow-y: auto;
+
+  /* Covered by the extra goals view: not scrollable, so not a tab stop. */
+  &[data-extra-goals-screen-is-open] {
+    overflow-y: hidden;
+  }
   width: 100%;
   height: calc(100% - var(--block-padding) * 1.5);
   padding-block-start: calc(var(--block-padding) * 1.5);
@@ -161,7 +166,8 @@
 }
 
 .goalsContainer {
-  padding-block-end: var(--block-padding);
+  /* Room to scroll the last goal clear of the add button. */
+  padding-block-end: calc(var(--floating-button-size) + var(--block-padding));
   &:is(&) {
     animation: none;
   }
@@ -210,4 +216,9 @@
   from {
     translate: 17dvh calc(var(--i) * (100% + 10px));
   }
+}
+
+/* Groups the screen's content for `inert` without affecting the layout. */
+.coverable {
+  display: contents;
 }

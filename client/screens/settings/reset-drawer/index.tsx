@@ -1,33 +1,50 @@
+import { useAppState } from '#/data/app-state';
 import { BottomDrawer } from '#/components/bottom-drawer';
 import { Button } from '#/components/button';
 import WarningIcon from '#/components/icons/warning';
-import { resetAllData } from '#/data/state';
-import { elementAnimationsFinished } from '#/library/utils';
-import { Cell } from '@adbl/cells';
+import { resetAllData } from '#/data/daily';
+import { useQuery } from '#/library/route-query';
+import { unregisterNotificationServiceWorker } from '#/services/notifications';
+import { Cell } from 'retend';
+import { useRouter } from 'retend/router';
 import classes from './reset.module.css';
-import { removeRouteQuery, useRouteQuery } from '@adbl/iota/utils/router';
 
 export default function ResetDataDrawer() {
-  const isOpen = useRouteQuery('level-one', 'reset');
-  const goBack = () => removeRouteQuery('level-one');
+  const appState = useAppState();
+  const query = useQuery();
+  const isOpen = query.has('level-one', 'reset');
+  const router = useRouter();
   const drawerRef = Cell.source<HTMLDialogElement | null>(null);
+  const resetTask = Cell.task(async () => {
+    await resetAllData(appState);
+    await unregisterNotificationServiceWorker();
+  });
+  const isResetting = resetTask.pending;
+  const isClosable = Cell.derived(() => !isResetting.get());
+
+  const goBack = () => query.remove('level-one');
 
   const reset = async () => {
-    await goBack();
-    await elementAnimationsFinished(drawerRef.value);
-    await new Promise((r) => setTimeout(r, 200));
-    await resetAllData();
-    window.location.reload();
+    if (isResetting.get()) return;
+    await resetTask.runWith(undefined);
+    if (resetTask.error.get()) {
+      console.error('Could not reset all data.', resetTask.error.get());
+      return;
+    }
+    // Leaving the app layout disposes its state; the welcome screen starts
+    // over as for a new visitor.
+    await router.replace('/');
   };
 
   return (
     <BottomDrawer
       ref={drawerRef}
-      class={classes.drawer}
       open={isOpen}
-      onClose={goBack}
-      shrinkTarget="#settingsView"
+      closable={isClosable}
+      shrinkTarget="settingsView"
       data-stagger-children={isOpen}
+      class={classes.drawer}
+      onClose={goBack}
     >
       <div class={classes.iconContainer}>
         <WarningIcon class={classes.icon} />
@@ -40,19 +57,21 @@ export default function ResetDataDrawer() {
         sure?
       </p>
       <Button
-        class={classes.cancelBtn}
         variant="outlined"
         rounded
         vibrate
+        disabled={isResetting}
+        class={classes.cancelBtn}
         onClick={goBack}
       >
         Cancel
       </Button>
       <Button
-        class={classes.actionBtn}
         variant="secondary"
         rounded
         vibrate
+        disabled={isResetting}
+        class={classes.actionBtn}
         onClick={reset}
       >
         Delete

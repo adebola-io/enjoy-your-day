@@ -1,4 +1,11 @@
 :root {
+  /* Interaction */
+  --touch-target: 44px;
+  --floating-button-size: clamp(20px, 40dvw, 80px);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: light-dark(var(--space-cadet-500), white);
+
   --default-duration: 150ms;
   --drawer: calc(var(--default-duration) * 2.25);
   --slide-duration: calc(var(--default-duration) * 1.15);

@@ -1,7 +1,7 @@
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import type { JSX } from 'retend/jsx-runtime';
 import type { IconProps } from '../icons/props';
-import classes from './phone-notification.module.css';
 import { InlinedIcon } from '../inlined-icon';
+import classes from './phone-notification.module.css';
 
 type DivProps = JSX.IntrinsicElements['div'];
 export interface PhoneNotificationProps extends DivProps {
@@ -12,14 +12,14 @@ export interface PhoneNotificationProps extends DivProps {
 }
 
 export function PhoneNotification(props: PhoneNotificationProps) {
-  const { time, Icon, title, description, ...rest } = props;
+  const { time, Icon, title, description, class: className, ...rest } = props;
   return (
-    <div {...rest} class={[classes.container, rest.class]}>
+    <div {...rest} class={[classes.container, className]}>
       <InlinedIcon
         Icon={Icon}
-        class={classes.icon}
         color="white"
         title="Notification Icon"
+        class={classes.icon}
       />
       <h5 class={classes.title}>{title}</h5>
       <p class={classes.description}>{description}</p>

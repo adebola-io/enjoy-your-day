@@ -1,55 +1,77 @@
-import type { GoalState, GoalStateSerialized } from '#/data/entities';
-import { Cell } from '@adbl/cells';
-import { GoalItem } from '../goal-item';
+import { useAppState } from '#/data/app-state';
+import { setGoalCompleted } from '#/data/daily';
+import type { GoalStateSerialized } from '#/data/entities';
+
 import { vibrate } from '#/library/utils';
+import { Cell } from 'retend';
+import { GoalItem } from '../goal-item';
 import classes from './goal-checklist-item.module.css';
-import { Temporal } from 'temporal-polyfill';
 
 export interface GoalChecklistItemProps {
-  goalState: GoalState | GoalStateSerialized;
-  index: Cell<number>;
+  goalState: GoalStateSerialized;
   onCheck?: () => void;
   onLongPress?: () => void;
 }
 
 export function GoalChecklistItem(props: GoalChecklistItemProps) {
-  const { goalState, index, onCheck, onLongPress } = props;
-  const initialCheckState = goalState.state === 'completed';
-  const disabled = Cell.derived(() => goalState.state === 'forfeited');
-  const goalInputId = Cell.derived(() => `goal-checklist-${index.value}`);
-  const goalUUid = Cell.derived(() => goalState.goal.uuid);
+  const { goalState, onCheck, onLongPress } = props;
+  const appState = useAppState();
+  const { dailyGoals } = appState;
+  const uuid = goalState.goal.uuid;
+  // List items are reused while the list reorders, so the item reads its
+  // state from the store by uuid instead of trusting the object it got.
+  const state = Cell.derived(() => {
+    return dailyGoals.get().find((g) => g.goal.uuid === uuid)?.state;
+  });
+  const isCompleted = Cell.derived(() => state.get() === 'completed');
+  const isForfeited = Cell.derived(() => state.get() === 'forfeited');
+  const inputId = `goal-checklist-${uuid}`;
 
   const changeGoalState = function (this: HTMLInputElement) {
     vibrate(10);
-    goalState.state = this.checked ? 'completed' : 'scheduled'; // dailyGoals array is already deeply reactive.
-    if (this.checked) {
-      onCheck?.();
-      goalState.updatedAt = Temporal.Now.plainDateTimeISO().toString();
-    } else {
-      goalState.updatedAt = null;
-    }
+    setGoalCompleted(appState, uuid, this.checked);
+    if (this.checked) onCheck?.();
+  };
+
+  const handleContextMenu = (event: Event) => {
+    // The goal's own menu (its details drawer) replaces the browser's.
+    event.preventDefault();
+    onLongPress?.();
+  };
+
+  // Keyboard path to the details drawer, which pointers reach by a long
+  // press: Enter on the focused goal (Space still checks it). The context
+  // menu key and Shift+F10 reach it through the container's contextmenu.
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter') return;
+    // Enter on a checkbox would otherwise submit an enclosing form.
+    event.preventDefault();
+    onLongPress?.();
   };
 
   return (
     <div
-      data-goal-uuid={goalUUid}
+      data-goal-uuid={uuid}
+      data-forfeited={isForfeited}
       class={classes.container}
-      data-forfeited={disabled}
+      onContextMenu={handleContextMenu}
     >
       <input
-        id={goalInputId}
-        class={classes.checkbox}
+        id={inputId}
         type="checkbox"
-        checked={initialCheckState}
+        checked={isCompleted}
+        disabled={isForfeited}
+        aria-keyshortcuts="Enter"
+        aria-description="Press Enter for details"
+        class={classes.checkbox}
         onChange={changeGoalState}
-        disabled={disabled}
+        onKeyDown={handleKeyDown}
       />
       <GoalItem
-        {...goalState.goal}
+        goal={goalState.goal}
         cancelable={false}
         listItem={false}
-        labelFor={goalInputId}
-        onContextMenu--prevent={onLongPress}
+        labelFor={inputId}
       />
     </div>
   );

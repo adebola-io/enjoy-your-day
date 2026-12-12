@@ -9,15 +9,17 @@ import AddToHomeScreenIcon from '#/components/icons/add-to-home-screen';
 import DownloadIcon from '#/components/icons/download';
 import CheckUnderlinedIcon from '#/components/icons/check-underlined';
 import type { IconProps } from '#/components/icons/props';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import type { JSX } from 'retend/jsx-runtime';
 import InstallToDesktopIcon from '#/components/icons/install-to-desktop';
+
+export interface InstallStep {
+  title: string;
+  icon: (props: IconProps) => JSX.Template;
+}
 
 export interface InstallInstructions {
   name: string;
-  instructions: {
-    title: string;
-    icon: (props: IconProps) => JSX.Template;
-  }[];
+  instructions: InstallStep[];
 }
 
 export const installInstructions = {

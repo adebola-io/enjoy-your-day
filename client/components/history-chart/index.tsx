@@ -1,17 +1,19 @@
-import { For, useObserver } from '@adbl/unfinished';
-import type { HistoryChartItem } from '#/services/database/types';
+import { useAppState } from '#/data/app-state';
+
 import type { LookupMap } from '#/library/lookup-map';
+import type { HistoryChartItem } from '#/services/database/types';
+import { Cell, For, onConnected } from 'retend';
+import { useMatchMedia } from 'retend-utils/hooks';
 import { Temporal } from 'temporal-polyfill';
-import { Cell, type SourceCell } from '@adbl/cells';
-import { isDark, todayStr } from '#/data/state';
 import classes from './history-chart.module.css';
-import { useMatchMedia } from '@adbl/iota/hooks/use-match-media';
 
 export interface HistoryChartProps {
-  picked: SourceCell<HistoryChartItem>;
+  picked: Cell<HistoryChartItem>;
+  onPick: (item: HistoryChartItem) => void;
   chartData: Cell<HistoryChartItem[]>;
   maxChartValue: Cell<number>;
   lookupMap: Cell<LookupMap<'date', HistoryChartItem>>;
+  /** Loads older days; resolves to whether any were added. */
   onRequestOlder: () => Promise<boolean>;
 }
 
@@ -21,72 +23,75 @@ export function HistoryChart(props: HistoryChartProps) {
     chartData,
     picked,
     lookupMap,
+    onPick,
     onRequestOlder,
   } = props;
-  const observer = useObserver();
+  const { isDark } = useAppState();
   const isLandscape = useMatchMedia('(orientation: landscape)');
   const containerRef = Cell.source<HTMLElement | null>(null);
-
-  const pickedIndex = Cell.source(0); // Invariant: will always start on today.
+  const pickedIndex = Cell.derived(() => {
+    const date = picked.get().date;
+    return Math.max(
+      0,
+      chartData.get().findIndex((item) => item.date === date)
+    );
+  });
   const containerStyles = {
     '--max': max,
     '--picked': pickedIndex,
-    '--total': Cell.derived(() => chartData.value.length),
+    '--total': Cell.derived(() => chartData.get().length),
   };
-
-  const backgroundClass = Cell.derived(() => {
-    return isDark.value ? classes.dark : undefined;
-  });
-
-  const lazyLoaderObserver = new IntersectionObserver(
-    async ([{ isIntersecting, target }]) => {
-      if (!isIntersecting) return;
-
-      const moreItemsLoaded = await onRequestOlder();
-      if (!moreItemsLoaded) return;
-
-      lazyLoaderObserver.unobserve(target);
-      trackOldestItemVisibility();
-    }
+  const backgroundClass = Cell.derived(() =>
+    isDark.get() ? classes.dark : ''
   );
 
-  // Delegated for performance reasons.
+  // Delegated so each bar does not need its own listener.
   const selectDate = (event: MouseEvent) => {
     const target = event.target as Element;
-    const selector = `.${classes.chartItem}`;
-    const clicked = target.closest<HTMLButtonElement>(selector);
-    if (!clicked) return;
-    const { date } = clicked.dataset;
+    const clicked = target.closest<HTMLElement>(`.${classes.chartItem}`);
+    const date = clicked?.dataset.date;
     if (!date) return;
-    const selectedItem = lookupMap.value.get(date);
-    if (!selectedItem) return;
-    picked.value = selectedItem;
+    const selectedItem = lookupMap.get().get(date);
+    if (selectedItem) onPick(selectedItem);
   };
 
-  const trackOldestItemVisibility = () => {
-    const container = containerRef.deproxy();
-    const lastChartItem = container.lastElementChild as HTMLElement;
-    if (!lastChartItem) return;
-    lazyLoaderObserver.observe(lastChartItem);
-  };
-
-  observer.onConnected(containerRef, () => {
-    // IntersectionObserver doesn't work on cell proxies.
-    const container = containerRef.deproxy();
+  onConnected(containerRef, (container) => {
     container.scrollLeft = container.scrollWidth;
-    const callback: IntersectionObserverCallback = ([{ isIntersecting }]) => {
-      if (isIntersecting) {
-        container.dataset.shown = 'true';
-        trackOldestItemVisibility();
+    let loading = false;
+
+    // When the oldest bar scrolls into view, older days are loaded and the
+    // new oldest bar is watched instead.
+    const lazyLoader = new IntersectionObserver(async (entries) => {
+      const entry = entries.find((e) => e.isIntersecting);
+      if (!entry || loading) return;
+      loading = true;
+      try {
+        if (!(await onRequestOlder())) return;
+        lazyLoader.unobserve(entry.target);
+        requestAnimationFrame(watchOldest);
+      } finally {
+        loading = false;
       }
+    });
+
+    const watchOldest = () => {
+      const oldest = container.lastElementChild;
+      if (oldest) lazyLoader.observe(oldest);
     };
-    const options: IntersectionObserverInit = { threshold: 0.9 };
-    const containerObserver = new IntersectionObserver(callback, options);
-    containerObserver.observe(container);
+
+    const visibility = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        container.dataset.shown = 'true';
+        watchOldest();
+      },
+      { threshold: 0.9 }
+    );
+    visibility.observe(container);
 
     return () => {
-      containerObserver.disconnect();
-      lazyLoaderObserver.disconnect();
+      visibility.disconnect();
+      lazyLoader.disconnect();
     };
   });
 
@@ -94,18 +99,21 @@ export function HistoryChart(props: HistoryChartProps) {
     <div
       ref={containerRef}
       class={[classes.container, backgroundClass]}
-      style={containerStyles}
       onClick={selectDate}
+      style={containerStyles}
     >
-      {For(chartData, (item, index) => (
-        <ChartItem
-          item={item}
-          index={index}
-          picked={picked}
-          pickedIndex={pickedIndex}
-          isLandscape={isLandscape}
-        />
-      ))}
+      {For(
+        chartData,
+        (item, index) => (
+          <ChartItem
+            item={item}
+            index={index}
+            picked={picked}
+            isLandscape={isLandscape}
+          />
+        ),
+        { key: 'date' }
+      )}
     </div>
   );
 }
@@ -113,50 +121,44 @@ export function HistoryChart(props: HistoryChartProps) {
 interface ChartItemProps {
   item: HistoryChartItem;
   index: Cell<number>;
-  picked: Cell<HistoryChartItem | null>;
-  pickedIndex: SourceCell<number>;
+  picked: Cell<HistoryChartItem>;
   isLandscape: Cell<boolean>;
 }
 
 function ChartItem(props: ChartItemProps) {
-  const { item, index, picked, pickedIndex, isLandscape } = props;
-  const { total: totalCount } = item;
-  const { length: completedCount } = item.completed;
-  const locale = navigator.languages[0];
-  const dateStr = item.date;
+  const { item, index, picked, isLandscape } = props;
+  const { todayStr } = useAppState();
   const buttonRef = Cell.source<HTMLButtonElement | null>(null);
-  const date = Temporal.PlainDate.from(dateStr);
+  const date = Temporal.PlainDate.from(item.date);
+  const locale = navigator.languages[0];
   const dateOfMonth = String(date.day).padStart(2, '0');
-  const intlOptions: Intl.DateTimeFormatOptions = { weekday: 'short' };
-  const dayOfWeek = String(date.toLocaleString(locale, intlOptions));
-  const isToday = Cell.derived(() => dateStr === todayStr.value);
-  const isSelected = Cell.derived(() => picked.value?.date === dateStr);
+  const dayOfWeek = date.toLocaleString(locale, { weekday: 'short' });
+  const isToday = Cell.derived(() => item.date === todayStr.get());
+  const isSelected = Cell.derived(() => picked.get().date === item.date);
   const chartItemStyles = {
-    '--total-height': totalCount,
-    '--completed-height': completedCount,
+    '--total-height': item.total,
+    '--completed-height': item.completed.length,
     '---index': index,
   };
 
-  isSelected.listen((isSelected) => {
-    if (!isSelected) return;
-    pickedIndex.value = index.value;
-    if (isLandscape.value && buttonRef.value) {
-      buttonRef.value.scrollIntoView({
-        inline: 'center',
-        behavior: 'smooth',
-        block: 'nearest',
-      });
-    }
+  isSelected.listen((selected) => {
+    const button = buttonRef.peek();
+    if (!selected || !isLandscape.peek() || !button) return;
+    button.scrollIntoView({
+      inline: 'center',
+      behavior: 'smooth',
+      block: 'nearest',
+    });
   });
 
   return (
     <button
       ref={buttonRef}
       type="button"
-      class={classes.chartItem}
       data-is-today={isToday}
-      data-date={dateStr}
+      data-date={item.date}
       data-is-picked-day={isSelected}
+      class={classes.chartItem}
       style={chartItemStyles}
     >
       <div class={classes.chartItemDate}>{dateOfMonth}</div>

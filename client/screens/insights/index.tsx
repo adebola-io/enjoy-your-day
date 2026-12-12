@@ -1,111 +1,110 @@
-import { Cell } from '@adbl/cells';
-import { getInsightsOverview } from '#/services/database';
-import { initScrollTimeline, NoOp, vibrate } from '#/library/utils';
-import { Switch, useObserver } from '@adbl/unfinished';
-import { Icon } from '#/components/icon';
-import { Sparkles } from '#/components/sparkles';
-import { Loader } from '#/components/loader';
+import { useAppState } from '#/data/app-state';
 import { Button } from '#/components/button';
-import { dailyGoals } from '#/data/state';
-import Overview from './overview';
+import { Icon } from '#/components/icon';
+import { Loader } from '#/components/loader';
+import { Sparkles } from '#/components/sparkles';
+
+import { initScrollTimeline, vibrate } from '#/library/utils';
+import { getInsightsOverview } from '#/services/database';
+import { Cell, If, onConnected, Switch } from 'retend';
+import { useMatchMedia } from 'retend-utils/hooks';
 import History from './history';
 import classes from './insights.module.css';
-import { useMatchMedia } from '@adbl/iota/hooks/use-match-media';
-import { useResourceState } from '@adbl/iota/hooks/use-resource-state';
+import Overview from './overview';
+import { type InsightsTab, InsightsTabList } from './tab-list';
+
+type Status = 'pending' | 'error' | 'success';
 
 export default function Insights() {
-  const observer = useObserver();
+  const { dailyGoals } = useAppState();
   const isLandscape = useMatchMedia('(orientation: landscape)');
-  const resource = Cell.async(getInsightsOverview);
   const containerRef = Cell.source<HTMLDivElement | null>(null);
+  // Both panels sit side by side in one scroller; the one scrolled out of
+  // view is inert so keyboard focus cannot wander into it.
+  const historyIsShown = Cell.source(false);
+  // Loaded once per visit; today's goals are read, not tracked, so checking
+  // a goal in another tab does not reload the page under the user.
+  const overview = Cell.derivedAsync(() => {
+    return getInsightsOverview(dailyGoals.peek());
+  });
+  const status = Cell.derived<Status>(() => {
+    if (overview.error.get()) return 'error';
+    return overview.pending.get() ? 'pending' : 'success';
+  });
+  const isSuccess = Cell.derived(() => status.get() === 'success');
+  const overviewIsShown = Cell.derived(() => !historyIsShown.get());
 
-  const state = useResourceState(resource);
-  const isSuccess = Cell.derived(() => state.value === 'success');
+  const retry = () => overview.revalidate();
 
-  const Loading = () => <Loader class={classes.mainLoader} />;
-
-  const ErrorOccurred = () => (
-    <div class={classes.errorContainer}>
-      <div class={classes.error}>Error occurred.</div>
-    </div>
-  );
-
-  const Loaded = () => {
-    if (!resource.data.value) return null;
-    const { cards, userBadge } = resource.data.value;
-
-    const setSelectedTab = function (this: HTMLButtonElement) {
-      vibrate();
-      const name = this.dataset.tabName as 'overview' | 'history';
-      if (!containerRef.value) return;
-      const container = containerRef.value;
-      const { scrollTop: top, scrollWidth } = container;
-      const left = name === 'overview' ? 0 : scrollWidth / 2;
-      const behavior = isLandscape.value ? 'instant' : 'smooth';
-      // Im using scrollTo() on the container because scrollIntoView()
-      // for each tab scrolls vertically, regardless of the block option set.
-      container.scrollTo({ left, top, behavior });
-    };
-
-    observer.onConnected(containerRef, (div) => {
-      if (initScrollTimeline(div, 'inline')) {
-        return () => div.getAnimations().at(0)?.finish();
-      }
+  const selectTab = (tab: InsightsTab) => {
+    vibrate();
+    const container = containerRef.peek();
+    if (!container) return;
+    const left = tab === 'history' ? container.scrollWidth / 2 : 0;
+    // scrollIntoView() on a tab also scrolls vertically, whatever `block`
+    // says, so the container is scrolled directly.
+    container.scrollTo({
+      left,
+      top: container.scrollTop,
+      behavior: isLandscape.peek() ? 'instant' : 'smooth',
     });
+  };
 
-    return (
+  const Loaded = () =>
+    If(overview, ({ cards, userBadge }) => (
       <>
-        <section class={classes.heading} data-stagger-children>
+        <section data-stagger-children class={classes.heading}>
           <Sparkles>
             <Icon name={userBadge.icon} class={classes.userBadgeIcon} />
           </Sparkles>
           <h2 class={classes.userDesignation}>{userBadge.name}</h2>
           <p class={classes.headingDescription}>{userBadge.description}</p>
         </section>
-        <div class={classes.tabList}>
-          <div class={classes.pillHighlighter} />
-          <Button
-            type="button"
-            variant="transparent"
-            data-tab-name="overview"
-            class={classes.overviewTabPill}
-            onClick={setSelectedTab}
-            rounded
-          >
-            Overview
-          </Button>
-          <Button
-            type="button"
-            variant="transparent"
-            class={classes.historyTabPill}
-            data-tab-name="history"
-            onClick={setSelectedTab}
-            rounded
-          >
-            History
-          </Button>
+        <InsightsTabList
+          historyIsShown={historyIsShown}
+          overviewIsShown={overviewIsShown}
+          onSelect={selectTab}
+        />
+        <div inert={historyIsShown} class={classes.tabPanel}>
+          <Overview cards={cards} />
         </div>
-        <Overview cards={cards} />
-        <History />
+        <div inert={overviewIsShown} class={classes.tabPanel}>
+          <History />
+        </div>
       </>
-    );
-  };
+    ));
 
-  observer.onConnected(containerRef, () => {
-    resource.run(dailyGoals.value);
+  const ErrorOccurred = () => (
+    <div class={classes.errorContainer}>
+      <div class={classes.error}>Your insights could not be loaded.</div>
+      <Button variant="secondary" rounded onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+
+  onConnected(containerRef, (container) => {
+    const followScroll = () => {
+      historyIsShown.set(container.scrollLeft > container.clientWidth / 2);
+    };
+    container.addEventListener('scroll', followScroll, { passive: true });
+    const stopTimeline = initScrollTimeline(container, 'inline');
+    return () => {
+      container.removeEventListener('scroll', followScroll);
+      stopTimeline?.();
+    };
   });
 
   return (
     <div
-      id="insightsContainer"
       ref={containerRef}
-      class={classes.container}
-      data-state={state}
+      id="insightsContainer"
+      data-state={status}
       data-stagger-children={isSuccess}
+      class={classes.container}
     >
-      {Switch(state, {
-        inert: NoOp,
-        pending: Loading,
+      {Switch(status, {
+        pending: () => <Loader class={classes.mainLoader} />,
         error: ErrorOccurred,
         success: Loaded,
       })}

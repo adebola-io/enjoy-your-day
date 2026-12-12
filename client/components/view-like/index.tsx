@@ -1,69 +1,71 @@
-import { Cell } from '@adbl/cells';
-import { If } from '@adbl/unfinished';
+import { peekValue, toCell } from '#/library/cells';
+import { Cell, If } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
 import { updatePillPositions } from '../pill-radio-list';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
-import { defer } from '@adbl/iota/utils/misc';
 
-type SectionProps = JSX.IntrinsicElements['section'];
+type SectionProps = Omit<JSX.IntrinsicElements['section'], 'ref'>;
 
 export interface ViewLikeProps extends SectionProps {
-  ref?: Cell<HTMLDivElement | null>;
+  ref?: Cell<HTMLElement | null>;
   open?: JSX.ValueOrCell<boolean>;
+  /** Rendered only while the view is open (and while it animates out). */
   content?: () => JSX.Template;
+  children?: JSX.Children;
 }
 
+/** Waits for the CSS transitions running on `element` to end. */
+async function transitionsFinished(element: Element | null) {
+  if (!element) return;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const transitions = element
+    .getAnimations()
+    .filter((animation) => animation instanceof CSSTransition);
+  await Promise.allSettled(transitions.map((a) => a.finished));
+}
+
+/**
+ * A full-screen layer whose content mounts when it opens and unmounts after
+ * its closing transition.
+ */
 export function ViewLike(props: ViewLikeProps) {
   const {
-    open: isOpenRaw = true,
-    ref = Cell.source<HTMLDivElement | null>(null),
-    content: lazyContent,
+    open = true,
+    ref = Cell.source<HTMLElement | null>(null),
+    content,
+    children,
     ...rest
   } = props;
-  const isOpen = Cell.derived(() =>
-    Cell.isCell(isOpenRaw)
-      ? isOpenRaw.value
-      : isOpenRaw === undefined
-      ? true
-      : isOpenRaw
-  );
-  const isNotOpen = Cell.derived(() => !isOpen.value);
-  const contentLoaded = Cell.source(isOpen.value);
+  const contentLoaded = Cell.source(peekValue(open));
+  const isOpen = toCell(open);
+  const isClosed = Cell.derived(() => !isOpen.get());
 
-  const afterLayerTransition = (callback: () => void) => {
-    defer(async () => {
-      if (!ref.value) return;
-      await Promise.allSettled(
-        ref.value
-          .getAnimations()
-          .filter((a) => a instanceof CSSTransition)
-          .map((a) => a.finished)
-      );
-
-      callback();
-    });
-  };
-
-  isOpen.listen((slideIsOpen) => {
-    if (slideIsOpen) {
-      contentLoaded.value = true;
-      afterLayerTransition(updatePillPositions);
+  const handleOpenChange = async (opened: boolean) => {
+    if (opened) {
+      contentLoaded.set(true);
+      await transitionsFinished(ref.peek());
+      updatePillPositions();
       return;
     }
+    await transitionsFinished(ref.peek());
+    // The layer may have been opened again while it was closing; unmounting
+    // now would leave it open and empty.
+    if (isOpen.peek()) return;
+    contentLoaded.set(false);
+    updatePillPositions();
+  };
 
-    afterLayerTransition(() => {
-      contentLoaded.value = false;
-      updatePillPositions();
-    });
-  });
+  const Content = () => (
+    <>
+      {content?.()}
+      {children}
+    </>
+  );
+
+  isOpen.listen(handleOpenChange);
 
   return (
-    <section ref={ref} {...rest} inert={isNotOpen} data-is-open={isOpen}>
-      {If(contentLoaded, () => (
-        <>
-          {lazyContent?.()}
-          {props.children}
-        </>
-      ))}
+    <section {...rest} ref={ref} inert={isClosed} data-is-open={isOpen}>
+      {If(contentLoaded, Content)}
     </section>
   );
 }

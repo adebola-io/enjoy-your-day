@@ -3,20 +3,19 @@
     "target": "ESNext",
     "useDefineForClassFields": true,
     "module": "ESNext",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "lib": ["ESNext", "DOM", "DOM.Iterable", "WebWorker.ImportScripts"],
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "skipDefaultLibCheck": true,
-    "allowJs": true,
     "noEmit": true,
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "@adbl/unfinished",
+    "jsxImportSource": "retend",
+    "types": ["retend-web/jsx-runtime", "vite/client", "vite-plugin-pwa/client"],
     "baseUrl": ".",
     "paths": {
       "#/*": ["./*"]
@@ -24,5 +23,5 @@
     "skipLibCheck": true
   },
   "include": ["."],
-  "exclude": ["../vault"]
+  "exclude": ["node_modules", "dist", "dev-dist"]
 }

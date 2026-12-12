@@ -28,6 +28,26 @@ svg {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Readable text can be selected and copied. Text inside controls stays
+   unselectable, so long-presses and swipes do not start a selection. */
+:where(p, h1, h2, h3, h4, li, time, dd, dt):not(
+    :where(button, a, label, summary, [role='button']) *
+  ) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Pinch zoom stays available; this only removes the double-tap delay. */
+html {
+  touch-action: manipulation;
+}
+
+/* One focus indicator for every control reached by keyboard. */
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
 :root {
   --navbar-height: calc(
     6px + 1rem + 1.5rem + 7px + var(--tiny-font-size) +
@@ -37,6 +57,9 @@ svg {
   overflow: hidden;
   width: 100dvw;
   height: 100dvh;
+  /* Until a theme is applied (the welcome screen), light-dark() values
+     need a scheme to resolve; the build turns them into scheme toggles. */
+  color-scheme: light;
 
   &[data-theme='Light'] {
     color-scheme: light;
@@ -100,4 +123,10 @@ body {
   max-width: var(--max-screen-width);
   height: 100%;
   font: var(--base-regular);
+}
+
+/* The app root is only a mount point; its children lay out as if they were
+   direct children of <body>. */
+#app {
+  display: contents;
 }

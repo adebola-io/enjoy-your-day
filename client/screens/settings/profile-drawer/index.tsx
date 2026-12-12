@@ -1,112 +1,78 @@
+import { useAppState } from '#/data/app-state';
 import { BottomDrawer } from '#/components/bottom-drawer';
 import { Button } from '#/components/button';
-import { InvolvementLevel } from '#/components/involvement-level';
-import CompassIcon from '#/components/icons/compass';
-import BullseyeIcon from '#/components/icons/bullseye';
-import MountainIcon from '#/components/icons/mountain';
-import {
-  addRouteQuery,
-  removeRouteQuery,
-  useRouteQuery,
-} from '@adbl/iota/utils/router';
 import ProfileIcon from '#/components/icons/profile';
-import {
-  username,
-  involvementLevelStr,
-  involvementLevelIcon,
-  selectedCategories,
-  involvementLevel,
-} from '#/data/state';
-import { Cell } from '@adbl/cells';
 import { Input } from '#/components/input';
-import { For, If } from '@adbl/unfinished';
-import { categories } from '#/data/categories';
 import { MAX_USERNAME_LENGTH } from '#/data/constants';
-import { CategoryCard } from '#/components/category-card';
+
+import { useQuery } from '#/library/route-query';
+import { Cell, onSetup } from 'retend';
+import { CategoriesSection, InvolvementSection } from './profile-sections';
 import classes from './profile-drawer.module.css';
 
 export default function ProfileDrawer() {
-  let initialUsernameValue = '';
-  const usernameIsFocused = useRouteQuery('focus', 'username');
-  const involvementIsFocused = useRouteQuery('focus', 'involvement-level');
-  const categoriesFocused = useRouteQuery('focus', 'categories');
+  const { selectedCategories, username } = useAppState();
+  const query = useQuery();
+  const usernameIsFocused = query.has('focus', 'username');
+  const involvementIsFocused = query.has('focus', 'involvement-level');
+  const categoriesFocused = query.has('focus', 'categories');
   const usernameInput = Cell.source<HTMLInputElement | null>(null);
-  const isOpen = useRouteQuery('level-one', 'profile');
-  const focused = Cell.derived(
-    () =>
-      involvementIsFocused.value ||
-      usernameIsFocused.value ||
-      categoriesFocused.value
-  );
-  const buttonText = Cell.derived(() => (focused.value ? 'Save' : 'Close'));
-  const selectedCategoriesSnippet = Cell.derived(() =>
-    selectedCategories.value.slice(0, 3)
-  );
-  const selectedCategoriesRestCount = Cell.derived(() =>
-    Math.max(0, selectedCategories.value.length - 3)
-  );
+  const isOpen = query.has('level-one', 'profile');
+  // Editing the name, the level or the categories.
+  const focused = query.has('focus');
+  const buttonText = Cell.derived(() => (focused.get() ? 'Save' : 'Close'));
   const buttonDisabled = Cell.derived(
-    () => selectedCategories.value.length < 3
+    () => selectedCategories.get().length < 3
   );
+  let usernameBeforeEditing = username.peek();
 
-  const handleDrawerClose = async () => {
-    await removeRouteQuery('level-one', isOpen);
-  };
+  const handleDrawerClose = () => query.remove('level-one', 'focus');
 
-  const handleUsernameFocus = async () => {
-    await addRouteQuery('focus', 'username');
-    initialUsernameValue = username.value;
+  const handleUsernameFocus = () => {
+    usernameBeforeEditing = username.get();
+    query.add('focus', 'username');
   };
 
   const saveUsername = async () => {
-    await removeRouteQuery('focus', usernameIsFocused);
-    if (username.value === '') username.value = initialUsernameValue;
+    const name = username.get().trim();
+    // An empty name is not allowed; the previous one comes back.
+    username.set(name || usernameBeforeEditing);
+    if (usernameIsFocused.get()) await query.remove('focus');
   };
 
   const handleUsernameBlur = (event: FocusEvent) => {
     if (event.relatedTarget instanceof HTMLButtonElement) return;
-    saveUsername();
-  };
-
-  const handleInvolvementClick = async () => {
-    await addRouteQuery('focus', 'involvement-level');
-  };
-
-  const handleCategoriesClick = async () => {
-    await addRouteQuery('focus', 'categories');
-  };
-
-  const handleInvolvementBlur = async () => {
-    await removeRouteQuery('focus', involvementIsFocused);
+    void saveUsername();
   };
 
   const handleSubmit = async () => {
-    if (usernameIsFocused.value) {
-      saveUsername();
-      usernameInput.value?.blur();
+    if (usernameIsFocused.get()) {
+      usernameInput.peek()?.blur();
+      await saveUsername();
       return;
     }
-
-    if (focused.value) {
-      await removeRouteQuery('focus', focused);
+    if (focused.get()) {
+      await query.remove('focus');
       return;
     }
-
     await handleDrawerClose();
   };
 
-  focused.listen((focused) => {
-    document.body.toggleAttribute('data-drawer-inner-focus', focused);
+  focused.listen((isFocused) => {
+    document.body.toggleAttribute('data-drawer-inner-focus', isFocused);
+  });
+  onSetup(() => () => {
+    document.body.removeAttribute('data-drawer-inner-focus');
   });
 
   return (
     <BottomDrawer
       open={isOpen}
-      shrinkTarget="#settingsView"
-      class={classes.profileDrawer}
+      shrinkTarget="settingsView"
       data-username-focused={usernameIsFocused}
       data-involvement-level-focused={involvementIsFocused}
       data-categories-focused={categoriesFocused}
+      class={classes.profileDrawer}
       onClose={handleDrawerClose}
     >
       <form class={classes.content} onSubmit--prevent={handleSubmit}>
@@ -115,105 +81,28 @@ export default function ProfileDrawer() {
         </div>
         <Input
           ref={usernameInput}
-          class={classes.username}
           model={username}
-          onFocus={handleUsernameFocus}
-          onBlur={handleUsernameBlur}
+          aria-label="Your name"
           maxlength={MAX_USERNAME_LENGTH}
           spellcheck="false"
           autoCorrect="off"
+          class={classes.username}
+          onFocus={handleUsernameFocus}
+          onBlur={handleUsernameBlur}
         />
-        <button
-          type="button"
-          class={classes.involvementLevel}
-          onClick={handleInvolvementClick}
-        >
-          <involvementLevelIcon.value class={classes.involvementLevelIcon} />
-          <span class={classes.involvementLevelText}>
-            {involvementLevelStr}
-          </span>
-        </button>
-        <InvolvementLevels onBlur={handleInvolvementBlur} />
-        <Categories />
-        <button
-          type="button"
-          class={classes.selectedCategoriesListContainer}
-          onClick={handleCategoriesClick}
-        >
-          <ul class={classes.selectedCategoriesList}>
-            {For(selectedCategoriesSnippet, SelectedCategory)}
-            {If(selectedCategoriesRestCount, (count) => {
-              return <div class={classes.restIndicator}>+{count}</div>;
-            })}
-          </ul>
-        </button>
+        <InvolvementSection />
+        <CategoriesSection />
         <Button
-          class={classes.closeButton}
           rounded
           vibrate
           variant="primary"
           type="submit"
           disabled={buttonDisabled}
+          class={classes.closeButton}
         >
           {buttonText}
         </Button>
       </form>
     </BottomDrawer>
-  );
-}
-
-function SelectedCategory(categoryName: string) {
-  const category = categories.find((c) => c.name === categoryName);
-  if (!category) return <></>;
-
-  const styles = { backgroundColor: category.theme };
-
-  return (
-    <li class={classes.selectedCategory} style={styles}>
-      <category.icon class={classes.selectedCategoryIcon} />
-      <span class={classes.selectedCategoryName}>{categoryName}</span>
-    </li>
-  );
-}
-
-interface InvolvementLevelProps {
-  onBlur: () => void;
-}
-
-function InvolvementLevels(props: InvolvementLevelProps) {
-  const { onBlur } = props;
-  return (
-    <fieldset class={classes.involvementLevelsFieldset} onClick--self={onBlur}>
-      <InvolvementLevel
-        checked={Cell.derived(() => involvementLevel.value === 1)}
-        Icon={CompassIcon}
-        value={1}
-        title="Explorer"
-        description="Light, mundane and manageable goals."
-        color="#a1d8ff"
-      />
-      <InvolvementLevel
-        checked={Cell.derived(() => involvementLevel.value === 2)}
-        Icon={BullseyeIcon}
-        value={2}
-        title="Navigator"
-        description="Focus to achieve results, balance effort and reward."
-        color="#53f6eb"
-      />
-      <InvolvementLevel
-        checked={Cell.derived(() => involvementLevel.value === 3)}
-        Icon={MountainIcon}
-        value={3}
-        title="Trailblazer"
-        description="Looking for a challenge?"
-        color="#ff8bdf"
-      />
-    </fieldset>
-  );
-}
-
-function Categories() {
-  return (
-    <div class={classes.categoryList}>{For(categories, CategoryCard)}</div>
   );
 }

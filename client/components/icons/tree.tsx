@@ -6,6 +6,7 @@ export function TreeIcon(props: IconProps) {
       viewBox="0 0 46 46"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
       {...props}
     >
       <path

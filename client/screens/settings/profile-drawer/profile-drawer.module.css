@@ -184,12 +184,12 @@
 
   &:focus-within {
     border: none;
-    outline: none;
     box-shadow: none;
   }
 }
 
 .involvementLevel {
+  position: relative;
   display: grid;
   border: 2px solid;
   border-radius: 1rem;
@@ -205,6 +205,14 @@
   padding-inline: 1rem;
   padding-block: 0.25rem;
   grid-area: 3 / 1;
+
+  /* The pill stays small; its tap area reaches the touch-target height. */
+  &::after {
+    position: absolute;
+    content: '';
+    inset-block: -0.5rem;
+    inset-inline: 0;
+  }
 }
 
 .involvementLevelIcon {
@@ -240,6 +248,7 @@
 
 .selectedCategory,
 .restIndicator {
+  color: var(--space-cadet-500);
   border-radius: 1rem;
   outline: 1px solid;
   padding-inline: 1rem;

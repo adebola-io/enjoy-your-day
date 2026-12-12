@@ -1,47 +1,63 @@
-import { CategoryCard } from '#/components/category-card';
+import { useAppState } from '#/data/app-state';
 import { Button } from '#/components/button';
-import { selectedCategories, username } from '#/data/state';
+import { CategoryCard } from '#/components/category-card';
 import { categories } from '#/data/categories';
-import { Cell } from '@adbl/cells';
-import { For } from '@adbl/unfinished';
-import { useRouter } from '@adbl/unfinished/router';
-import classes from './select-categories.module.css';
-import { elementAnimationsFinished } from '#/library/utils';
 
-export default async function SelectCategories() {
+import { elementAnimationsFinished } from '#/library/utils';
+import { Cell, For, onSetup } from 'retend';
+import { useRouter } from 'retend/router';
+import classes from './select-categories.module.css';
+
+export default function SelectCategories() {
+  const { selectedCategories, username } = useAppState();
   const router = useRouter();
   const formRef = Cell.source<HTMLFormElement | null>(null);
-  if (username.value === '') {
-    await router.replace('/onboarding/enter-name');
-    return;
-  }
-
+  const isLeaving = Cell.source(false);
   const continueButtonIsDisabled = Cell.derived(() => {
-    return selectedCategories.value.length < 3;
+    return selectedCategories.get().length < 3 || isLeaving.get();
   });
 
   const goToInvolvement = async () => {
-    if (!formRef.value) return;
-    formRef.value.style.opacity = '0';
-    await elementAnimationsFinished(formRef.value);
+    const form = formRef.peek();
+    if (!form || isLeaving.get()) return;
+    isLeaving.set(true);
+    form.style.opacity = '0';
+    await elementAnimationsFinished(form);
     await router.navigate('/onboarding/involvement');
+    // Still here (the navigation was blocked): show the form again.
+    if (form.isConnected) {
+      form.style.opacity = '';
+      isLeaving.set(false);
+    }
   };
 
+  onSetup(() => {
+    if (!username.get().trim()) router.replace('/onboarding/enter-name');
+  });
+
   return (
-    <form ref={formRef} class={classes.categoryForm}>
+    <form
+      ref={formRef}
+      class={classes.categoryForm}
+      onSubmit--prevent={goToInvolvement}
+    >
       <h1 class={classes.categoryFormHeading}>What are you interested in?</h1>
       <p class={classes.categoryFormSubHeading}>
         Pick <i>at least 3</i> categories for the goals you want. Let's keep
         going!
       </p>
       <div class={classes.categoryListContainer}>
-        <div class={classes.categoryList}>{For(categories, CategoryCard)}</div>
+        <div class={classes.categoryList}>
+          {For(categories, (category, index) => (
+            <CategoryCard category={category} index={index} />
+          ))}
+        </div>
       </div>
       <Button
-        class={classes.categorySubmitButton}
+        type="submit"
         disabled={continueButtonIsDisabled}
         vibrate
-        onClick={goToInvolvement}
+        class={classes.categorySubmitButton}
       >
         Continue
       </Button>

@@ -1,29 +1,30 @@
-import CompassIcon from '#/components/icons/compass';
+import { useAppState } from '#/data/app-state';
+import { BackButton } from '#/components/back-button';
+import { Button } from '#/components/button';
 import BullseyeIcon from '#/components/icons/bullseye';
+import CompassIcon from '#/components/icons/compass';
 import MountainIcon from '#/components/icons/mountain';
 import { InvolvementLevel } from '#/components/involvement-level';
-import { Button } from '#/components/button';
-import { selectedCategories, username } from '#/data/state';
-import { useRouter } from '@adbl/unfinished/router';
-import { BackButton } from '#/components/back-button';
+
+import { onSetup } from 'retend';
+import { useRouter } from 'retend/router';
 import classes from './involvement.module.css';
 
-export default async function Involvement() {
+export default function Involvement() {
+  const { involvementLevel, selectedCategories, username } = useAppState();
   const router = useRouter();
 
-  if (username.value === '') {
-    await router.replace('/onboarding/enter-name');
-    return;
-  }
-
-  if (selectedCategories.value.length < 3) {
-    await router.replace('/onboarding/select-categories');
-    return;
-  }
-
-  const handleInvolvementSelection = async function (this: HTMLFormElement) {
-    await router.replace('/onboarding/loading');
+  const handleInvolvementSelection = () => {
+    if (involvementLevel.get() < 1) return;
+    router.replace('/onboarding/loading');
   };
+
+  onSetup(() => {
+    if (!username.get().trim()) router.replace('/onboarding/enter-name');
+    else if (selectedCategories.get().length < 3) {
+      router.replace('/onboarding/select-categories');
+    }
+  });
 
   return (
     <>
@@ -35,7 +36,6 @@ export default async function Involvement() {
         <p class={classes.subHeading}>
           You can select a preferred level of difficulty for your goals.
         </p>
-        {/* Involvement Levels. */}
         <fieldset class={classes.inputs}>
           <InvolvementLevel
             Icon={CompassIcon}
@@ -59,7 +59,7 @@ export default async function Involvement() {
             color="#ff8bdf"
           />
         </fieldset>
-        <Button class={classes.submitBtn} type="submit" vibrate>
+        <Button type="submit" vibrate class={classes.submitBtn}>
           Continue
         </Button>
       </form>

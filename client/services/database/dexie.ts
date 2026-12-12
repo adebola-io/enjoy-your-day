@@ -5,11 +5,13 @@ import type {
   UserMetadata,
 } from '../../data/entities';
 
-export const dexie = new Dexie('enjoy-your-day') as Dexie & {
+interface EnjoyYourDayTables {
   goals: Dexie.Table<GoalProps, string>;
   history: Dexie.Table<HistoryRecord, string>;
   userMetadata: Dexie.Table<UserMetadata, string>;
-};
+}
+
+export const dexie = new Dexie('enjoy-your-day') as Dexie & EnjoyYourDayTables;
 
 dexie.version(1).stores({
   goals:

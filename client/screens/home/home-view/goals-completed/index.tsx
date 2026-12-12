@@ -1,16 +1,19 @@
 import { BottomDrawer } from '#/components/bottom-drawer';
 import { ConfettiIcon } from '#/components/icons/confetti';
+import { useQuery } from '#/library/route-query';
 import { CSS_VARS } from '#/styles/variables';
 import confetti from 'canvas-confetti';
 import classes from './goals-completed.module.css';
-import { removeRouteQuery, useRouteQuery } from '@adbl/iota/utils/router';
+
+export const goalsCompletedQuery = 'goals-completed';
 
 export function GoalsCompletedDrawer() {
-  const isOpen = useRouteQuery('goals-completed');
-  const goBackHome = () => removeRouteQuery('goals-completed');
+  const query = useQuery();
+  const isOpen = query.has(goalsCompletedQuery);
+  const goBackHome = () => query.remove(goalsCompletedQuery);
 
-  isOpen.listen((isOpen) => {
-    if (!isOpen) return;
+  isOpen.listen((open) => {
+    if (!open) return;
     confetti({
       particleCount: 100,
       gravity: 0.8,
@@ -23,11 +26,11 @@ export function GoalsCompletedDrawer() {
 
   return (
     <BottomDrawer
-      class={classes.container}
       open={isOpen}
-      onClose={goBackHome}
-      shrinkTarget="#homeView"
+      shrinkTarget="homeView"
       data-stagger-children={isOpen}
+      class={classes.container}
+      onClose={goBackHome}
     >
       <ConfettiIcon class={classes.icon} />
       <h2 class={classes.heading}>Congratulations!</h2>

@@ -6,6 +6,7 @@ export function DeodorantIcon(props: IconProps) {
       viewBox="0 0 50 51"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
       {...props}
     >
       <g clip-path="url(#clip0_1194_207)" xmlns="http://www.w3.org/2000/svg">

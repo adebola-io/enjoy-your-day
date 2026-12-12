@@ -1,50 +1,47 @@
+import { useAppState } from '#/data/app-state';
 import { InlinedIcon } from '#/components/inlined-icon';
 import type { Category } from '#/data/categories';
-import { isDark, selectedCategories } from '#/data/state';
+
 import { vibrate } from '#/library/utils';
-import { Cell } from '@adbl/cells';
+import { Cell } from 'retend';
 import classes from './category-card.module.css';
 
-export function CategoryCard(category: Category, index: Cell<number>) {
-  const selectCategory = function (this: HTMLInputElement) {
-    vibrate();
-    if (this.checked) {
-      selectedCategories.value.push(category.name);
-      return;
-    }
-    const index = selectedCategories.value.indexOf(category.name);
-    selectedCategories.value.splice(index, 1);
-  };
+export interface CategoryCardProps {
+  category: Category;
+  index: Cell<number>;
+}
 
+export function CategoryCard(props: CategoryCardProps) {
+  const { category, index } = props;
+  const { isDark, selectedCategories } = useAppState();
   const isSelected = Cell.derived(() => {
-    return selectedCategories.value.includes(category.name);
+    return selectedCategories.get().includes(category.name);
   });
-
-  const darkModeClass = Cell.derived(() => {
-    return isDark.value ? classes.dark : undefined;
-  });
-
+  const darkModeClass = Cell.derived(() => (isDark.get() ? classes.dark : ''));
   const categoryStyles = {
     '--category-color': category.theme,
-    animationDelay: `${index.value * 0.02 + 0.1}s`,
+    animationDelay: Cell.derived(() => `${index.get() * 0.02 + 0.1}s`),
+  };
+
+  const selectCategory = function (this: HTMLInputElement) {
+    vibrate();
+    const current = selectedCategories.get();
+    const others = current.filter((name) => name !== category.name);
+    selectedCategories.set(this.checked ? [...others, category.name] : others);
   };
 
   return (
     <label
+      data-is-selected={isSelected}
       class={[classes.category, darkModeClass]}
       style={categoryStyles}
-      data-is-selected={isSelected}
     >
-      <input
-        type="checkbox"
-        onChange={selectCategory}
-        checked={isSelected.value}
-      />
+      <input type="checkbox" checked={isSelected} onChange={selectCategory} />
       <InlinedIcon
         Icon={category.icon}
-        class={classes.categoryIcon}
         title="Illustrative Icon"
         color="white"
+        class={classes.categoryIcon}
       />
       {category.name}
     </label>

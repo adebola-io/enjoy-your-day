@@ -2,9 +2,10 @@ export const ONBOARDING_LOADING_DELAY = 1500;
 export const NOTIFICATION_SCHEDULE_INTERVAL = 1000 * 60 * 60 * 3; // 3 hours.
 export const LATEST_DATA_CHUNK = 24;
 export const MAX_USERNAME_LENGTH = 15;
-export const API_URL: string = import.meta.env.VITE_API_URL;
+export const API_URL: string = import.meta.env.VITE_API_URL ?? '';
 
-export const DEFAULT_LOCALE = navigator.languages[0];
+export const DEFAULT_LOCALE =
+  typeof navigator === 'undefined' ? 'en-US' : navigator.languages[0];
 export const DEFAULT_TIMEZONE =
   Intl.DateTimeFormat().resolvedOptions().timeZone;
 export const BADGE_URL =

@@ -24,12 +24,12 @@ export namespace Notifications {
   export type Response<T extends Requests.Request> = T extends Requests.Ping
     ? 'pong'
     : T extends Requests.StartScheduleLoop
-    ? string
-    : T extends Requests.StopScheduleLoop
-    ? string
-    : T extends Requests.UpdateScheduledNotifications
-    ? string
-    : unknown;
+      ? string
+      : T extends Requests.StopScheduleLoop
+        ? string
+        : T extends Requests.UpdateScheduledNotifications
+          ? string
+          : unknown;
 
   export interface Message<T extends Requests.Request | unknown = unknown> {
     id: string;
@@ -86,26 +86,28 @@ export interface ScheduledNotification {
   notification_data: FullNotificationOptions & CustomNotificationOptions;
 }
 
+export interface PushNotificationPayload {
+  /**
+   * The notification's title.
+   */
+  title?: string;
+  /**
+   * The notification's body text.
+   */
+  body?: string;
+  /**
+   * The URL of an image that is downloaded on the device and displayed in the notification.
+   */
+  image?: string;
+  /**
+   * The URL to use for the notification's icon. If you don't send this key in the request,
+   * FCM displays the launcher icon specified in your app manifest.
+   */
+  icon?: string;
+}
+
 export interface NotificationData {
-  notification?: {
-    /**
-     * The notification's title.
-     */
-    title?: string;
-    /**
-     * The notification's body text.
-     */
-    body?: string;
-    /**
-     * The URL of an image that is downloaded on the device and displayed in the notification.
-     */
-    image?: string;
-    /**
-     * The URL to use for the notification's icon. If you don't send this key in the request,
-     * FCM displays the launcher icon specified in your app manifest.
-     */
-    icon?: string;
-  };
+  notification?: PushNotificationPayload;
   data?: Partial<FullNotificationOptions & CustomNotificationOptions>;
 }
 
@@ -119,6 +121,10 @@ export interface NotificationEvent extends Event {
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
+export interface PushMessageDataLike<T> {
+  json: () => T;
+}
+
 export interface PushEvent<T> extends Event {
-  data?: { json: () => T };
+  data?: PushMessageDataLike<T>;
 }

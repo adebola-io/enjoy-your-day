@@ -1,56 +1,67 @@
 import { BottomDrawer } from '#/components/bottom-drawer';
-import { useRouter } from '@adbl/unfinished/router';
-import { Cell } from '@adbl/cells';
-import { If } from '@adbl/unfinished';
-import type { GoalPropsSerialized } from '#/data/entities';
-import { getGoalByUuid } from '#/services/database';
 import { Icon } from '#/components/icon';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import type { GoalPropsSerialized } from '#/data/entities';
+import { useQuery } from '#/library/route-query';
+import { getGoalByUuid } from '#/services/database';
+import { Cell, If } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
 import classes from './goal-details.module.css';
-import { removeRouteQuery, useRouteQuery } from '@adbl/iota/utils/router';
 
-interface AddGoalDrawerProps {
-  shrinkTarget: string;
+interface GoalDetailsDrawerProps {
+  /** The query key holding the uuid of the goal to show. */
+  queryKey: string;
+  shrinkTarget: string | string[];
   buttons: (goal: GoalPropsSerialized) => JSX.Template;
 }
 
-export const drawerQuery = 'open-goal-card';
-export default function GoalDetailsDrawer(props: AddGoalDrawerProps) {
-  const { shrinkTarget, buttons } = props;
-  const router = useRouter();
-  const isOpen = useRouteQuery(drawerQuery);
-  const route = router.getCurrentRoute();
-  const goalUuid = Cell.derived(() => route.value.query.get(drawerQuery));
+export default function GoalDetailsDrawer(props: GoalDetailsDrawerProps) {
+  const { queryKey, shrinkTarget, buttons } = props;
+  const query = useQuery();
+  const isOpen = query.has(queryKey);
+  const goalUuid = query.get(queryKey);
   const drawerRef = Cell.source<HTMLDialogElement | null>(null);
   const goal = Cell.source<GoalPropsSerialized | null>(null);
-  const goalIconName = Cell.derived(() => goal.value?.icon);
-  const goalTitle = Cell.derived(() => goal.value?.title);
-  const goalInstruction = Cell.derived(() => goal.value?.instruction);
-  const goalInfo = Cell.derived(() => goal.value?.info);
-  const goalTheme = Cell.derived(() => goal.value?.color);
-  const drawerStyle = { backgroundColor: goalTheme };
-
-  const handleDrawerClose = async () => {
-    await removeRouteQuery(drawerQuery);
+  // Opens once the requested goal is loaded, so the drawer is never empty
+  // (and an unknown goal in a link opens nothing).
+  const showsGoal = Cell.derived(() => {
+    return isOpen.get() && goal.get()?.uuid === goalUuid.get();
+  });
+  const goalIconName = Cell.derived(() => goal.get()?.icon ?? null);
+  const goalTitle = Cell.derived(() => goal.get()?.title ?? '');
+  const goalInstruction = Cell.derived(() => goal.get()?.instruction ?? '');
+  const goalInfo = Cell.derived(() => goal.get()?.info ?? '');
+  const drawerStyle = {
+    backgroundColor: Cell.derived(() => goal.get()?.color ?? ''),
   };
+  let request = 0;
+
+  const handleDrawerClose = () => query.remove(queryKey);
 
   goalUuid.runAndListen(async (uuid) => {
+    // The last goal stays shown while the drawer animates closed.
     if (!uuid) return;
-    goal.value = await getGoalByUuid(uuid);
-    // The drawer content is meant to automatically scroll into view,
-    // but the goal data may not have loaded before that happens.
-    drawerRef.value?.firstElementChild?.scrollIntoView();
+    const current = ++request;
+    const result = await getGoalByUuid(uuid);
+    // Opening another goal while this one loaded makes this result stale.
+    if (current !== request) return;
+    if (!result) {
+      // The goal does not exist (an old or mistyped link).
+      if (goalUuid.peek() === uuid) void query.remove(queryKey);
+      return;
+    }
+    goal.set(result);
+    if (isOpen.peek()) drawerRef.peek()?.firstElementChild?.scrollIntoView();
   });
 
   return (
     <BottomDrawer
-      id="goalDetailsDrawer"
       ref={drawerRef}
-      open={isOpen}
-      class={classes.container}
+      id="goalDetailsDrawer"
+      open={showsGoal}
       shrinkTarget={shrinkTarget}
-      onClose={handleDrawerClose}
       data-uuid={goalUuid}
+      class={classes.container}
+      onClose={handleDrawerClose}
       style={drawerStyle}
     >
       {If(goalIconName, (iconName) => (

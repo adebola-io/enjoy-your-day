@@ -1,12 +1,15 @@
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import type { JSX } from 'retend/jsx-runtime';
 import classes from './view-group.module.css';
 
-type DivProps = JSX.IntrinsicElements['div'];
-export interface ViewGroupProps extends DivProps {}
+export type ViewGroupProps = JSX.IntrinsicElements['div'] & {
+  children?: JSX.Children;
+};
+
 export function ViewGroup(props: ViewGroupProps) {
+  const { class: className, children, ...rest } = props;
   return (
-    <div {...props} class={[classes.viewGroup, props.class]}>
-      {props.children}
+    <div {...rest} class={[classes.viewGroup, className]}>
+      {children}
     </div>
   );
 }

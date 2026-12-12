@@ -1,65 +1,46 @@
-import { useRouter } from '@adbl/unfinished/router';
-import type { IconProps } from '../icons/props';
-import CaretRightIcon from '../icons/caret-right';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
-import { If } from '@adbl/unfinished';
-import type { Cell } from '@adbl/cells';
-import classes from './settings-item.module.css';
+import { If } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
+import { Link } from 'retend/router';
 import { BackButton } from '../back-button';
+import CaretRightIcon from '../icons/caret-right';
+import type { IconProps } from '../icons/props';
+import classes from './settings-item.module.css';
 
-interface SettingsLinkItemProps {
-  type?: 'link';
-  title: string;
-  description?: string;
-  link: string;
-  Icon: (props: IconProps) => JSX.Template;
-}
-
-interface SettingsToggleItemProps {
-  type: 'toggle';
+export interface SettingsItemProps {
+  /** `link` (the default) needs `link`; `toggle` and `button` need handlers. */
+  type?: 'link' | 'toggle' | 'button';
   title: string;
   description?: string;
   Icon: (props: IconProps) => JSX.Template;
-  onChange?: (this: HTMLInputElement, event: Event) => void;
+  link?: string;
   checked?: JSX.ValueOrCell<boolean>;
-  inputRef?: Cell<HTMLInputElement | null>;
-}
-
-interface SettingsButtonItemProps {
-  type: 'button';
-  title: string;
-  description?: JSX.ValueOrCell<string>;
-  Icon: (props: IconProps) => JSX.Template;
   disabled?: JSX.ValueOrCell<boolean>;
-  onClick: (this: HTMLButtonElement, event: Event) => void;
+  onChange?: (this: HTMLInputElement, event: Event) => void;
+  onClick?: (this: HTMLButtonElement, event: Event) => void;
 }
-
-type SettingsItemProps =
-  | SettingsLinkItemProps
-  | SettingsToggleItemProps
-  | SettingsButtonItemProps;
 
 export function SettingsItem(props: SettingsItemProps) {
-  const router = useRouter();
-  const { title, description, Icon, type = 'link' } = props;
-  const link = 'link' in props ? props.link : undefined;
-  const onChange = 'onChange' in props ? props.onChange : undefined;
-  const inputRef = 'inputRef' in props ? props.inputRef : undefined;
-  const checked = 'checked' in props ? props.checked : undefined;
-  const onClick = 'onClick' in props ? props.onClick : undefined;
-  const disabled = 'disabled' in props ? props.disabled : undefined;
+  const {
+    type = 'link',
+    title,
+    description,
+    Icon,
+    link = '',
+    checked,
+    disabled,
+    onChange,
+    onClick,
+  } = props;
 
-  const Content = () => {
-    return (
-      <>
-        <Icon class={classes.settingsIcon} />
-        <h2 class={classes.settingsTitle}>{title}</h2>
-        {If(description, (description) => {
-          return <p class={classes.settingsDescription}>{description}</p>;
-        })}
-      </>
-    );
-  };
+  const Content = () => (
+    <>
+      <Icon class={classes.settingsIcon} />
+      <h2 class={classes.settingsTitle}>{title}</h2>
+      {If(description, (text) => (
+        <p class={classes.settingsDescription}>{text}</p>
+      ))}
+    </>
+  );
 
   switch (type) {
     case 'toggle':
@@ -67,55 +48,56 @@ export function SettingsItem(props: SettingsItemProps) {
         <label class={classes.settingsItem}>
           <Content />
           <input
-            ref={inputRef}
             type="checkbox"
+            checked={checked}
             class={classes.settingsToggle}
             onChange={onChange}
-            checked={checked}
           />
         </label>
-      );
-    case 'link':
-      return (
-        <router.Link href={link} class={classes.settingsItem}>
-          <Content />
-          <CaretRightIcon class={classes.settingsCaret} />
-        </router.Link>
       );
     case 'button':
       return (
         <button
           type="button"
+          disabled={disabled}
           class={classes.settingsItem}
           onClick={onClick}
-          disabled={disabled}
         >
           <Content />
         </button>
       );
     default:
-      return <></>;
+      return (
+        <Link href={link} class={classes.settingsItem}>
+          <Content />
+          <CaretRightIcon class={classes.settingsCaret} />
+        </Link>
+      );
   }
 }
 
 type MenuProps = JSX.IntrinsicElements['menu'];
 interface SettingsItemListProps extends MenuProps {
   heading?: string;
-  children?: unknown;
+  children?: JSX.Children;
   subList?: boolean;
 }
+
 export function SettingsItemList(props: SettingsItemListProps) {
-  const { heading, children, subList, ...rest } = props;
+  const { heading, children, subList, class: className, ...rest } = props;
+  const headingElement = subList ? (
+    <h2 class={classes.listSubHeading}>{heading}</h2>
+  ) : (
+    <h1 class={classes.listHeading}>{heading}</h1>
+  );
+
   return (
     <>
       {If(subList, () => (
         <BackButton class={classes.backButton} />
       ))}
-      <menu {...rest} class={[classes.listMenu, props.class]}>
-        {If(heading, () => {
-          if (subList) return <h2 class={classes.listSubHeading}>{heading}</h2>;
-          return <h1 class={classes.listHeading}>{heading}</h1>;
-        })}
+      <menu {...rest} class={[classes.listMenu, className]}>
+        {If(heading, () => headingElement)}
         {children}
       </menu>
     </>

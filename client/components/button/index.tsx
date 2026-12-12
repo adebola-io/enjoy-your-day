@@ -1,23 +1,26 @@
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
-import { type JsxElement, setAttributeFromProps } from '@adbl/unfinished';
-import { useRouter, type RouterLinkProps } from '@adbl/unfinished/router';
 import { vibrate } from '#/library/utils';
+import { Cell } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
+import { Link, type RouterLinkProps } from 'retend/router';
 import classes from './button.module.css';
 
 export type ButtonVariant =
-  | 'primary'
-  | 'secondary'
-  | 'neutral'
-  | 'transparent'
-  | 'outlined';
-export type ButtonProps = JSX.IntrinsicElements['button'] &
-  Omit<RouterLinkProps, 'onClick'> & {
-    vibrate?: boolean;
-    variant?: JSX.ValueOrCell<ButtonVariant>;
-    rounded?: boolean;
-  };
+  'primary' | 'secondary' | 'neutral' | 'transparent' | 'outlined';
 
-export function Button(props: ButtonProps): JSX.Template {
+type ClickHandler = (event: MouseEvent) => void;
+
+export type ButtonProps = Omit<JSX.IntrinsicElements['button'], 'onClick'> & {
+  /** Renders a router link instead of a button. */
+  href?: string;
+  replace?: boolean;
+  vibrate?: boolean;
+  variant?: JSX.ValueOrCell<ButtonVariant>;
+  rounded?: boolean;
+  onClick?: JSX.ValueOrCell<ClickHandler | null | undefined>;
+  children?: JSX.Children;
+};
+
+export function Button(props: ButtonProps) {
   const {
     vibrate: vibrateOnClick = false,
     class: className,
@@ -25,52 +28,45 @@ export function Button(props: ButtonProps): JSX.Template {
     onClick,
     rounded,
     href,
+    replace,
     children,
     type,
     ...rest
   } = props;
-  const router = useRouter();
 
-  let button: HTMLElement | HTMLElement[];
+  const handleClick = function (this: HTMLElement, event: Event) {
+    if (vibrateOnClick) vibrate();
+    const handler = Cell.isCell(onClick) ? onClick.get() : onClick;
+    handler?.call(this, event as MouseEvent);
+  };
+
   if (href) {
-    button = (
-      <router.Link
-        {...rest}
+    const linkProps = rest as unknown as RouterLinkProps;
+    return (
+      <Link
+        {...linkProps}
         href={href}
+        replace={replace}
         data-variant={variant}
         data-rounded={rounded}
         class={[classes.button, className]}
+        onClick={handleClick}
       >
         {children}
-      </router.Link>
-    ) as HTMLElement[];
-  } else {
-    button = (
-      <button
-        {...rest}
-        class={[classes.button, className]}
-        data-variant={variant}
-        data-rounded={rounded}
-        type={type ?? 'button'}
-      >
-        {children}
-      </button>
-    ) as HTMLButtonElement;
+      </Link>
+    );
   }
 
-  if (onClick) {
-    setAttributeFromProps(button as unknown as JsxElement, 'onClick', onClick);
-  }
-
-  if (vibrateOnClick) {
-    if (Array.isArray(button)) {
-      for (const element of button) {
-        element.addEventListener('click', () => vibrate());
-      }
-    } else {
-      button.addEventListener('click', () => vibrate());
-    }
-  }
-
-  return button;
+  return (
+    <button
+      {...rest}
+      data-variant={variant}
+      data-rounded={rounded}
+      type={type ?? 'button'}
+      class={[classes.button, className]}
+      onClick={handleClick}
+    >
+      {children}
+    </button>
+  );
 }

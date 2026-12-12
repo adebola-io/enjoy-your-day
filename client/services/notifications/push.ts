@@ -10,9 +10,11 @@ declare global {
     registration: ServiceWorkerRegistration;
     pushManager: PushManager;
     notifications: Notification;
-    clients: {
-      openWindow: (url: string) => Promise<unknown>;
-    };
+    clients: WindowClientsLike;
+  }
+
+  interface WindowClientsLike {
+    openWindow: (url: string) => Promise<unknown>;
   }
 }
 

@@ -1,8 +1,8 @@
 import type { GoalColor } from '#/library/goal-color';
 import type { IconName } from '#/library/icon-name';
 import type { SendableCategory } from '../../data/categories';
+import type { GoalUpdateResult } from './update';
 import type {
-  GoalProps,
   GoalState,
   GoalPropsSerialized,
   GoalStateSerialized,
@@ -101,47 +101,41 @@ export namespace Db {
   export type Response<T extends Requests.Request> = T extends Requests.Ping
     ? 'pong'
     : T extends Requests.Echo<infer U>
-    ? U
-    : T extends Requests.GetRecommendedGoals
-    ? GoalProps[]
-    : T extends Requests.GetExampleSearchGoalInstruction
-    ? string
-    : T extends Requests.GetAutoCompleteSuggestions
-    ? GoalProps[]
-    : T extends Requests.UpdateGoals
-    ? true | { error: string; updateFailedAtChunk: number }
-    : T extends Requests.RecordGoalState
-    ? boolean | null
-    : T extends Requests.GetGoalByUuid
-    ? GoalPropsSerialized | null
-    : T extends Requests.GetInsightsOverview
-    ? InsightsOverview
-    : T extends Requests.RecordMetadata
-    ? boolean | null
-    : T extends Requests.GetInsightsHistory
-    ? InsightHistoryDetails
-    : T extends Requests.UpdateUsername
-    ? boolean | null
-    : T extends Requests.GetUserUuid
-    ? string
-    : T extends Requests.StoreDeviceToken
-    ? boolean | null
-    : T extends Requests.GetDeviceToken
-    ? string | null
-    : T extends Requests.ResetAllData
-    ? boolean
-    : unknown;
+      ? U
+      : T extends Requests.GetRecommendedGoals
+        ? GoalPropsSerialized[]
+        : T extends Requests.GetExampleSearchGoalInstruction
+          ? string
+          : T extends Requests.GetAutoCompleteSuggestions
+            ? GoalPropsSerialized[]
+            : T extends Requests.UpdateGoals
+              ? GoalUpdateResult
+              : T extends Requests.RecordGoalState
+                ? boolean | null
+                : T extends Requests.GetGoalByUuid
+                  ? GoalPropsSerialized | null
+                  : T extends Requests.GetInsightsOverview
+                    ? InsightsOverview
+                    : T extends Requests.RecordMetadata
+                      ? boolean | null
+                      : T extends Requests.GetInsightsHistory
+                        ? InsightHistoryDetails
+                        : T extends Requests.UpdateUsername
+                          ? boolean | null
+                          : T extends Requests.GetUserUuid
+                            ? string
+                            : T extends Requests.StoreDeviceToken
+                              ? boolean | null
+                              : T extends Requests.GetDeviceToken
+                                ? string | null
+                                : T extends Requests.ResetAllData
+                                  ? boolean
+                                  : unknown;
 
   export interface Message<T extends Requests.Request | unknown = unknown> {
     id: string;
     message: T;
   }
-
-  export type Listener = (<T extends Db.Requests.Request>(
-    event: MessageEvent<Db.Message<T>>
-  ) => void) & {
-    handlerMap?: MessageHandlerMap;
-  };
 
   export type Fn = <T extends Db.Requests.Request>(
     message: T
@@ -166,12 +160,14 @@ export namespace Db {
   };
 }
 
+export interface UserBadge {
+  icon: IconName;
+  name: string;
+  description: string;
+}
+
 export interface InsightsOverview {
-  userBadge: {
-    icon: IconName;
-    name: string;
-    description: string;
-  };
+  userBadge: UserBadge;
   cards: Array<InsightCardDetails>;
 }
 
@@ -187,6 +183,8 @@ export interface InsightCardDetails {
 export interface InsightHistoryDetails {
   maxChartValue: number;
   chartData: HistoryChartItem[];
+  /** The earliest day with anything to show; older days are not loaded. */
+  firstDate: string | null;
 }
 
 export interface HistoryChartItem {

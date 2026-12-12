@@ -1,14 +1,20 @@
-import { Cell } from '@adbl/cells';
-import classes from './goal-card.module.css';
-import type { GoalProps } from '#/data/entities';
 import { Icon } from '#/components/icon';
-import { lightenHexColor } from '@adbl/iota/utils/misc';
+import type { GoalPropsSerialized } from '#/data/entities';
+import { lightenHexColor } from '#/library/utils';
+import type { Cell } from 'retend';
+import classes from './goal-card.module.css';
 
-export function GoalCard(props: GoalProps) {
-  const { color, index, icon, title, instruction, info } = props;
+export interface GoalCardProps {
+  goal: GoalPropsSerialized;
+  index: Cell<number>;
+}
+
+export function GoalCard(props: GoalCardProps) {
+  const { goal, index } = props;
+  const { color, icon, title, instruction, info } = goal;
   const styles = {
     '--bg-color': color,
-    '--index': Cell.derived(() => String(index?.value)),
+    '--index': index,
     '--bg-color-light': lightenHexColor(color),
   };
 
@@ -16,24 +22,20 @@ export function GoalCard(props: GoalProps) {
     <li class={classes.card} style={styles}>
       <Icon
         name={icon}
-        class={classes.icon}
         color="white"
         secondaryColor={color}
-        title="Icon related to the goal"
         inert
-        inline
+        class={classes.icon}
       />
       <h2 class={classes.title}>{title}</h2>
       <p class={classes.instruction}>{instruction}</p>
       <p class={classes.info}>{info}</p>
       <Icon
         name={icon}
-        class={classes.overlay}
         color="white"
-        title="Icon overlay for the goal"
         secondaryColor={color}
         inert
-        inline
+        class={classes.overlay}
       />
     </li>
   );

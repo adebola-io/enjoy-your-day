@@ -1,23 +1,32 @@
-import NotificationIcon from '#/components/icons/notification';
-import UserIcon from '#/components/icons/user';
 import ArtsIcon from '#/components/icons/arts';
 import BinIcon from '#/components/icons/bin';
-import AboutLayer from './about';
-import ResetDataDrawer from './reset-drawer';
+import InfoIcon from '#/components/icons/info';
+import NotificationIcon from '#/components/icons/notification';
+import UserIcon from '#/components/icons/user';
+import { SettingsItem, SettingsItemList } from '#/components/settings-item';
 import { StackLayerView } from '#/components/stack-layer-view';
 import { ViewGroup } from '#/components/view-group';
-import InfoIcon from '#/components/icons/info';
-import { SettingsItem, SettingsItemList } from '#/components/settings-item';
-import ProfileDrawer from './profile-drawer';
-import NotificationsLayer from './notifications';
+import { useQuery } from '#/library/route-query';
+import { Cell } from 'retend';
+import AboutLayer from './about';
 import AppearanceLayer from './appearance';
+import NotificationsLayer from './notifications';
+import ProfileDrawer from './profile-drawer';
+import ResetDataDrawer from './reset-drawer';
 import classes from './settings.module.css';
 
+/** Settings pages that cover the whole list (drawers are modal already). */
+const FULL_SCREEN_PAGES = new Set(['notifications', 'appearance', 'about']);
+
 export default function Settings() {
+  const page = useQuery().get('level-one');
+  const listIsCovered = Cell.derived(() =>
+    FULL_SCREEN_PAGES.has(page.get() ?? '')
+  );
   return (
     <ViewGroup>
       <StackLayerView open>
-        <div id="settingsView" class={classes.settings}>
+        <div id="settingsView" inert={listIsCovered} class={classes.settings}>
           <SettingsItemList heading="Settings">
             <SettingsItem
               link="/settings?level-one=profile"

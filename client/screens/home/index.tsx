@@ -1,14 +1,13 @@
-import HomeView from '#/screens/home/home-view';
+import { useAppState } from '#/data/app-state';
+
 import InitialHome from '#/screens/home/home-start-state';
-import { If } from '@adbl/unfinished';
-import { Cell } from '@adbl/cells';
-import { dailyGoals } from '#/data/state';
+import HomeView from '#/screens/home/home-view';
+import { If } from 'retend';
 
-export default async function Home() {
-  const hasAssignedGoals = Cell.derived(() => dailyGoals.value.length > 0);
-
-  return If(hasAssignedGoals, {
-    true: HomeView,
-    false: InitialHome,
+export default function Home() {
+  const { hasDailyGoals } = useAppState();
+  return If(hasDailyGoals, {
+    true: () => <HomeView />,
+    false: () => <InitialHome />,
   });
 }

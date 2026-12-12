@@ -1,4 +1,4 @@
-import type { Cell } from '@adbl/cells';
+import type { Cell } from 'retend';
 import type { IconName } from '#/library/icon-name';
 import type { GoalColor } from '#/library/goal-color';
 
@@ -42,8 +42,11 @@ export interface GoalListingUpdate {
   chunk: number;
   addedGoalObjects: Array<GoalProps>;
   removedGoalUuids: Array<string>;
-  updatedGoals: Array<Partial<GoalProps> & { uuid: string }>;
+  updatedGoals: Array<GoalPatch>;
 }
+
+/** Changes to one goal, identified by its uuid. */
+export type GoalPatch = Partial<GoalProps> & Pick<GoalProps, 'uuid'>;
 
 export interface Category {
   name: string;

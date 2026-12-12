@@ -1,5 +1,4 @@
 .button {
-  --floating-button-size: clamp(20px, 40dvw, 80px);
   position: fixed;
   display: grid;
   width: var(--floating-button-size);

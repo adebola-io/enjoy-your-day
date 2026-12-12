@@ -154,6 +154,7 @@
 .historyTabPill {
   z-index: 1;
   width: 100%;
+  min-height: var(--touch-target);
   border: none;
   transition: scale var(--default-duration),
     color calc(var(--default-duration) * 1.5);
@@ -178,4 +179,9 @@
   grid-row: 1;
   grid-column: 1;
   translate: calc(var(--pill-translate) * 100%);
+}
+
+/* Groups a tab's content for `inert` without affecting the grid. */
+.tabPanel {
+  display: contents;
 }

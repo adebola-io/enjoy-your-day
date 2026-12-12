@@ -1,9 +1,9 @@
 import type { InsightCardDetails } from '#/services/database/types';
-import { useRouter } from '@adbl/unfinished/router';
-import classes from './insight-card.module.css';
+import { toKebabCase } from '#/library/utils';
+import { If, type Cell } from 'retend';
+import { Link } from 'retend/router';
 import { Icon } from '../icon';
-import type { Cell } from '@adbl/cells';
-import { If } from '@adbl/unfinished';
+import classes from './insight-card.module.css';
 
 export interface InsightCardProps extends InsightCardDetails {
   index: Cell<number>;
@@ -11,28 +11,24 @@ export interface InsightCardProps extends InsightCardDetails {
 
 export function InsightCard(props: InsightCardProps) {
   const { name, value, icon, color, suffix, index } = props;
-  const router = useRouter();
-  const nameInKebabCase = name.replace(/\s/g, '-').toLowerCase();
-  const link = `/insights?card=${nameInKebabCase}`;
-  const style = {
-    backgroundColor: color,
-    '--index': index,
-  };
+  const id = toKebabCase(name);
+  const link = `/insights?card=${id}`;
+  const style = { backgroundColor: color, '--index': index };
 
   return (
     <li class={classes.container} style={style}>
-      <router.Link class={classes.link} href={link}>
-        <output id={nameInKebabCase} class={classes.value}>
+      <Link href={link} class={classes.link}>
+        <output id={id} class={classes.value}>
           {String(value)}{' '}
-          {If(suffix, (value) => {
-            return <span class={classes.suffix}>{value}</span>;
-          })}
+          {If(suffix, (text) => (
+            <span class={classes.suffix}>{text}</span>
+          ))}
         </output>
-        <Icon name={icon} class={classes.icon} color="white" title="Icon" />
-        <label for={nameInKebabCase} class={classes.label}>
+        <Icon name={icon} color="white" class={classes.icon} />
+        <label for={id} class={classes.label}>
           {name}
         </label>
-      </router.Link>
+      </Link>
     </li>
   );
 }

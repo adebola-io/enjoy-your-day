@@ -1,15 +1,18 @@
 import { SettingsItemList } from '#/components/settings-item';
 import { StackLayerView } from '#/components/stack-layer-view';
-import { useRouteQuery } from '@adbl/iota/utils/router';
+import { useQuery } from '#/library/route-query';
+
+const paragraphStyle = { marginInline: 'var(--side-padding)' };
 
 export default function AboutLayer() {
+  const query = useQuery();
   return (
     <StackLayerView
-      open={useRouteQuery('level-one', 'about')}
+      open={query.has('level-one', 'about')}
       content={() => (
         <SettingsItemList heading="About" subList>
           <br />
-          <p style={{ marginInline: 'var(--side-padding)' }}>
+          <p style={paragraphStyle}>
             This page is a work in progress. Please check back later.
           </p>
         </SettingsItemList>

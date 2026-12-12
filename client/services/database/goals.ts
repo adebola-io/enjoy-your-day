@@ -1,8 +1,8 @@
 import { dexie } from './dexie';
 import type { Db } from './types';
-import { startGoalUpdateProcess, updateDataQueue } from './update';
+import { updateGoalCatalogue } from './update';
 import { shuffleArray } from './utils';
-import type { GoalProps } from '#/data/entities';
+import type { GoalProps, GoalPropsSerialized } from '#/data/entities';
 import { Temporal } from 'temporal-polyfill';
 
 type GenerateGoalsForTodayHandler = Db.Handler<Db.Requests.GetRecommendedGoals>;
@@ -26,8 +26,8 @@ export const recommendGoals: GenerateGoalsForTodayHandler = async (data) => {
     .between(oneWeekAgo, today.toString(), true, true)
     .toArray();
 
-  const completedGoalUuidsFromYesterday = new Set();
-  const unfinishedGoalUuidsFromYesterday = new Set();
+  const completedGoalUuidsFromYesterday = new Set<string>();
+  const unfinishedGoalUuidsFromYesterday = new Set<string>();
 
   for (const record of pastWeekRecords) {
     for (const goalState of record.goalStates) {
@@ -82,8 +82,8 @@ export const recommendGoals: GenerateGoalsForTodayHandler = async (data) => {
     }
 
     const categoryMatchRatio =
-      (categoryMatchToGoal / goal.categories.size +
-        categoryMatchToUser / categories.size) /
+      (categoryMatchToGoal / Math.max(1, goal.categories.size) +
+        categoryMatchToUser / Math.max(1, categories.size)) /
       2;
 
     if (categoryMatchRatio > 0.95) {
@@ -143,7 +143,7 @@ export const recommendGoals: GenerateGoalsForTodayHandler = async (data) => {
     finalResults.push(...completedGoalsFromYesterday);
   }
 
-  return finalResults.slice(0, 6);
+  return finalResults.slice(0, 6).map(serializeGoal);
 };
 
 const segmenter = new Intl.Segmenter('en-US', { granularity: 'word' });
@@ -177,6 +177,8 @@ export const autoCompleteGoals: AutoCompleteGoalsHandler = async (data) => {
 
     if (hasPatternMatch) {
       patternMatchResults.push(goal);
+      // Only the best kind of match can end the search early: stopping when
+      // a weaker list fills up would hide better matches further on.
       if (patternMatchResults.length === maxResults) break;
       continue;
     }
@@ -187,7 +189,6 @@ export const autoCompleteGoals: AutoCompleteGoalsHandler = async (data) => {
     );
     if (hasInstructionWordMatch) {
       instructionWordsMatchResults.push(goal);
-      if (instructionWordsMatchResults.length === maxResults) break;
       continue;
     }
 
@@ -195,10 +196,7 @@ export const autoCompleteGoals: AutoCompleteGoalsHandler = async (data) => {
     const hasTitleWordsMatch = queryWords.every((word) =>
       titleWords.some((tWord) => tWord.includes(word))
     );
-    if (hasTitleWordsMatch) {
-      titleWordsMatchResults.push(goal);
-      if (titleWordsMatchResults.length === maxResults) break;
-    }
+    if (hasTitleWordsMatch) titleWordsMatchResults.push(goal);
   }
 
   const finalResults = [
@@ -207,14 +205,14 @@ export const autoCompleteGoals: AutoCompleteGoalsHandler = async (data) => {
     ...titleWordsMatchResults,
   ].slice(0, maxResults);
 
-  return finalResults;
+  return finalResults.map(serializeGoal);
 };
 
 export const recordGoalState: RecordGoalsHandler = async (data) => {
-  const { goalStates } = data.message;
+  const { goalStates, date } = data.message;
   if (goalStates.length === 0) return true;
 
-  goalStates.sort((a, b) => {
+  const sorted = [...goalStates].sort((a, b) => {
     const dateA = a.updatedAt
       ? new Date(a.updatedAt).getTime()
       : Number.POSITIVE_INFINITY;
@@ -223,16 +221,21 @@ export const recordGoalState: RecordGoalsHandler = async (data) => {
       : Number.POSITIVE_INFINITY;
     return dateA - dateB;
   });
+  const records = sorted.map((state) => ({
+    ...state,
+    goal: { ...state.goal, categories: new Set(state.goal.categories) },
+  }));
 
-  await dexie.history.add({
-    uuid: crypto.randomUUID(),
-    date: data.message.date,
-    goalStates: goalStates.map((state) => {
-      return {
-        ...state,
-        goal: { ...state.goal, categories: new Set(state.goal.categories) },
-      };
-    }),
+  // One record per day. Saving the same day again (another tab rolled the
+  // day over too, or a save was retried) replaces it instead of adding a
+  // duplicate that would be counted twice in the insights.
+  await dexie.transaction('rw', dexie.history, async () => {
+    const existing = await dexie.history.where('date').equals(date).toArray();
+    const uuid = existing[0]?.uuid ?? crypto.randomUUID();
+    if (existing.length > 1) {
+      await dexie.history.bulkDelete(existing.slice(1).map((r) => r.uuid));
+    }
+    await dexie.history.put({ uuid, date, goalStates: records });
   });
   return true;
 };
@@ -250,41 +253,9 @@ export const getSearchExample: GetSearchExampleHandler = async (data) => {
   return example.instruction.toLowerCase();
 };
 
-let isUpdatingGoals = false;
 export const updateGoalsList: UpdateGoalsListHandler = async (data) => {
-  if (isUpdatingGoals) return true;
-  isUpdatingGoals = true;
   const { lastLoadedChunk, latestChunk, categoryList } = data.message;
-  let currentUpdate = lastLoadedChunk;
-  try {
-    updateDataQueue.defineHandler(async (update) => {
-      // Adding new goals:
-      dexie.goals
-        .bulkAdd(update.addedGoalObjects)
-        .then(() => {
-          // Removing goals:
-          for (const goalUuid of update.removedGoalUuids) {
-            dexie.goals.where('uuid').equals(goalUuid).delete();
-          }
-          // Updating goals:
-          // TODO.
-        })
-        .then(() => {
-          currentUpdate = update.chunk;
-        });
-    });
-    startGoalUpdateProcess(lastLoadedChunk, latestChunk, categoryList);
-    isUpdatingGoals = false;
-    return true;
-  } catch (error) {
-    console.error('Error updating goals', error);
-    isUpdatingGoals = false;
-
-    return {
-      error: error instanceof Error ? error.message : String(error),
-      updateFailedAtChunk: currentUpdate,
-    };
-  }
+  return updateGoalCatalogue(lastLoadedChunk, latestChunk, categoryList);
 };
 
 export const getGoalByUuid: GetGoalByUuidHandler = async (data) => {
@@ -292,8 +263,14 @@ export const getGoalByUuid: GetGoalByUuidHandler = async (data) => {
   const goal = await dexie.goals.where('uuid').equals(uuid).first();
   if (!goal) return null;
 
+  return serializeGoal(goal);
+};
+
+/** Goals cross the worker boundary as plain JSON-friendly objects. */
+function serializeGoal(goal: GoalProps): GoalPropsSerialized {
   return {
     ...goal,
-    categories: Array.from(goal?.categories),
+    dateAdded: new Date(goal.dateAdded).toISOString(),
+    categories: Array.from(goal.categories ?? []),
   };
-};
+}

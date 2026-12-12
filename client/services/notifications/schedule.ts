@@ -1,4 +1,4 @@
-import { Bridge } from '#/library/bridge';
+import { readDeviceToken, readUserUuid } from '../database/settings';
 import {
   API_URL,
   DEFAULT_TIMEZONE,
@@ -14,12 +14,11 @@ type UpdateScheduledNotificationsHandler =
   Notifications.Handler<Notifications.Requests.UpdateScheduledNotifications>;
 
 let intervalId: ReturnType<typeof setInterval>;
-const toDbWorker = Bridge.sender('db');
 const scheduled_notifications: ScheduledNotification[] = [];
 
 export const startScheduleLoop: StartScheduleLoopHandler = async (data) => {
   const { device_token } = data.message;
-  const uuid = await toDbWorker({ type: 'metadata.uuid' });
+  const uuid = await readUserUuid();
   await sendUpdateToServer(uuid, device_token);
 
   if (intervalId) clearInterval(intervalId);
@@ -32,6 +31,7 @@ export const startScheduleLoop: StartScheduleLoopHandler = async (data) => {
 };
 
 async function sendUpdateToServer(uuid: string, device_token: string) {
+  if (!API_URL || !uuid) return;
   const timezone = DEFAULT_TIMEZONE;
 
   await fetch(`${API_URL}/register`, {
@@ -45,9 +45,10 @@ async function sendUpdateToServer(uuid: string, device_token: string) {
 }
 
 export const stopScheduleLoop: StopScheduleLoopHandler = async () => {
-  const uuid = await toDbWorker({ type: 'metadata.uuid' });
+  const uuid = await readUserUuid();
 
   if (intervalId) clearInterval(intervalId);
+  if (!API_URL || !uuid) return 'ok';
 
   await fetch(`${API_URL}/delete`, {
     method: 'delete',
@@ -63,9 +64,9 @@ export const updateScheduledNotifications: UpdateScheduledNotificationsHandler =
     for (const notification of data.message.scheduled_notifications) {
       scheduled_notifications.push(notification);
     }
-    const uuid = await toDbWorker({ type: 'metadata.uuid' });
-    const device_token = await toDbWorker({ type: 'metadata.get.deviceToken' });
+    const uuid = await readUserUuid();
+    const device_token = await readDeviceToken();
     if (!device_token) return 'ok';
-    sendUpdateToServer(uuid, device_token);
+    await sendUpdateToServer(uuid, device_token);
     return 'ok';
   };

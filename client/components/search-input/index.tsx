@@ -1,32 +1,31 @@
-import SearchIcon from '#/components/icons/search';
 import { Input } from '#/components/input';
-import { useObserver } from '@adbl/unfinished';
-import { For, If } from '@adbl/unfinished';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
-import { Cell } from '@adbl/cells';
+import SearchIcon from '#/components/icons/search';
+import { Cell, For, If, onConnected, type SourceCell } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
 import classes from './search-input.module.css';
 
-export interface AutoCompleteOption<T> {
-  onSelect?: (value: T) => void;
-}
+export type AutoCompleteGetter<T> = (value: string) => Promise<T[]>;
 
-export type AutoCompleteGetter<T> = (value: string) => T[] | Promise<T[]>;
-
-export type SearchInputProps<T> = JSX.IntrinsicElements['form'] & {
-  ref?: Cell<HTMLFormElement | null>;
+export type SearchInputProps<T> = Omit<
+  JSX.IntrinsicElements['form'],
+  'ref' | 'placeholder'
+> & {
+  ref?: SourceCell<HTMLFormElement | null>;
   placeholder?: JSX.ValueOrCell<string>;
-  containerClasses?: unknown;
-  autoCompleteClasses?: unknown;
-  autoCompleteGetter?: AutoCompleteGetter<T>;
-  AutoCompleteTemplate?: (value: T) => JSX.Template;
+  containerClasses?: JSX.ValueOrCell<string>;
+  autoCompleteClasses?: JSX.ValueOrCell<string>;
+  autoCompleteGetter: AutoCompleteGetter<T>;
+  AutoCompleteTemplate: (props: {
+    item: T;
+    onSelect: (item: T) => void;
+  }) => JSX.Template;
+  itemKey: (item: T) => string;
   onDismiss?: () => void;
-  onAutoCompleteSelect?: (value: T) => Promise<void>;
+  onAutoCompleteSelect?: (value: T) => void;
   focused?: boolean;
 };
 
-export function SearchInput<T extends AutoCompleteOption<T>>(
-  props: SearchInputProps<T>
-) {
+export function SearchInput<T>(props: SearchInputProps<T>) {
   const {
     placeholder,
     focused,
@@ -34,25 +33,33 @@ export function SearchInput<T extends AutoCompleteOption<T>>(
     AutoCompleteTemplate,
     containerClasses,
     autoCompleteClasses,
+    itemKey,
     onDismiss,
     onAutoCompleteSelect,
-    ref = Cell.source(null),
+    ref = Cell.source<HTMLFormElement | null>(null),
     class: className,
     ...rest
   } = props;
-  const observer = useObserver();
-  const autoCompleteRef = Cell.source<HTMLElement | null>(null);
   const searchValue = Cell.source('');
-  const options = Cell.source<T[]>([]);
-  const optionsCount = Cell.derived(() => options.value.length);
-  const optionsCountStr = Cell.derived(() => String(optionsCount.value));
-  const hasCompletion = Cell.derived(() => optionsCount.value > 0);
-  const ulStyles = { '--total': optionsCountStr };
+  const inputRef = Cell.source<HTMLInputElement | null>(null);
+
+  // A newer query supersedes an older one even if the older one answers
+  // later, so the list always matches what is in the field.
+  const options = Cell.derivedAsync(async (get) => {
+    return autoCompleteGetter(get(searchValue));
+  });
+  const hasCompletion = Cell.derivedAsync(async (get) => {
+    return ((await get(options)) ?? []).length > 0;
+  });
+  const total = Cell.derivedAsync(async (get) => {
+    return String(((await get(options)) ?? []).length);
+  });
+  const ulStyles = { '--total': total };
 
   const handleBlur = (event: FocusEvent) => {
     const relatedTarget = event.relatedTarget;
     const isWithinForm =
-      relatedTarget instanceof Node && ref.value?.contains(relatedTarget);
+      relatedTarget instanceof Node && ref.peek()?.contains(relatedTarget);
     if (!isWithinForm) onDismiss?.();
   };
 
@@ -60,16 +67,10 @@ export function SearchInput<T extends AutoCompleteOption<T>>(
     if (event.key === 'Escape') onDismiss?.();
   };
 
-  if (focused) {
-    observer.onConnected(ref, (form) => {
-      form.querySelector('input')?.focus();
-    });
-  }
+  const handleSelect = (item: T) => onAutoCompleteSelect?.(item);
 
-  searchValue.listen(async (value) => {
-    const completions = await autoCompleteGetter?.(value);
-    if (!completions) return;
-    options.value = completions;
+  onConnected(inputRef, (input) => {
+    if (focused) input.focus();
   });
 
   return (
@@ -82,31 +83,30 @@ export function SearchInput<T extends AutoCompleteOption<T>>(
       <div class={[classes.searchInputContainer, containerClasses]}>
         <SearchIcon class={classes.searchIcon} />
         <Input
-          class={classes.searchBar}
+          ref={inputRef}
           type="search"
           placeholder={placeholder}
           model={searchValue}
+          class={classes.searchBar}
           onBlur={handleBlur}
         />
       </div>
-      {AutoCompleteTemplate
-        ? If(hasCompletion, () => (
-            <ul
-              ref={autoCompleteRef}
-              class={[classes.autoCompleteDropdown, autoCompleteClasses]}
-              style={ulStyles}
-              tabIndex={-1}
-              onFocusOut={handleBlur}
-            >
-              {For(options, (props) => (
-                <AutoCompleteTemplate
-                  {...props}
-                  onSelect={onAutoCompleteSelect}
-                />
-              ))}
-            </ul>
-          ))
-        : null}
+      {If(hasCompletion, () => (
+        <ul
+          tabIndex={-1}
+          class={[classes.autoCompleteDropdown, autoCompleteClasses]}
+          onFocusOut={handleBlur}
+          style={ulStyles}
+        >
+          {For(
+            options,
+            (item) => (
+              <AutoCompleteTemplate item={item} onSelect={handleSelect} />
+            ),
+            { key: itemKey }
+          )}
+        </ul>
+      ))}
     </form>
   );
 }

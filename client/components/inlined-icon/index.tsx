@@ -1,6 +1,5 @@
+import type { JSX } from 'retend/jsx-runtime';
 import type { IconProps } from '../icons/props';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
-import { setAttributeFromProps } from '@adbl/unfinished';
 
 export interface InlinedIconProps extends IconProps {
   Icon: (props: IconProps) => JSX.Template;
@@ -9,17 +8,12 @@ export interface InlinedIconProps extends IconProps {
   thick?: boolean;
 }
 
-export function InlinedIcon(props: InlinedIconProps): JSX.Template {
-  const { Icon, color, ...rest } = props;
-  const icon = Icon({ ...rest, color }) as SVGElement;
-
-  // Serializing as an <img> tag.
-  const svgString = icon.outerHTML;
-  const img = document.createElement('img');
-  for (const [key, value] of Object.entries(rest)) {
-    setAttributeFromProps(img, key, value);
-  }
-  img.src = `data:image/svg+xml;utf8,${encodeURIComponent(svgString)}`;
-  setAttributeFromProps(img, 'alt', rest.title);
-  return img;
+/** Renders an icon component with a fixed colour and an accessible label. */
+export function InlinedIcon(props: InlinedIconProps) {
+  const { Icon, color, title, ...rest } = props;
+  // Labelled when given a title; otherwise decorative like other icons.
+  const label = title
+    ? { role: 'img', 'aria-label': title, 'aria-hidden': 'false' }
+    : { 'aria-hidden': 'true' };
+  return <Icon {...rest} {...label} color={color} />;
 }

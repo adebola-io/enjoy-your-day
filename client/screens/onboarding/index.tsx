@@ -1,50 +1,37 @@
 import { BackButton } from '#/components/back-button';
-import { appLoadingState } from '#/data/state';
-import { useRouter } from '@adbl/unfinished/router';
-import { Cell } from '@adbl/cells';
-import InstallPromptDrawer from './install-prompt-drawer';
-import { useObserver } from '@adbl/unfinished';
-import classes from './onboarding.module.css';
 import { setMetaTheme } from '#/library/utils';
 import { CSS_VARS } from '#/styles/variables';
+import { Cell, onConnected } from 'retend';
+import { Outlet, useCurrentRoute } from 'retend/router';
+import InstallPromptDrawer from './install-prompt-drawer';
+import classes from './onboarding.module.css';
 
-export default async function Onboarding() {
-  const router = useRouter();
-  const currentRoute = router.getCurrentRoute();
-  const observer = useObserver();
+const stepClasses: Record<string, string> = {
+  '/onboarding/enter-name': classes.enteringName,
+  '/onboarding/select-categories': classes.selectingCategories,
+  '/onboarding/involvement': classes.involvement,
+};
+
+export default function Onboarding() {
+  const route = useCurrentRoute();
   const mainRef = Cell.source<HTMLElement | null>(null);
+  const stepClass = Cell.derived(() => stepClasses[route.get().path] ?? '');
 
-  if (appLoadingState.value === 'done') {
-    await router.replace('/home');
-    return;
-  }
-
-  const supplementaryClass = Cell.derived(() => {
-    switch (currentRoute.value.path) {
-      case '/onboarding/enter-name':
-        return classes.enteringName;
-      case '/onboarding/select-categories':
-        return classes.selectingCategories;
-      case '/onboarding/involvement':
-        return classes.involvement;
-      default:
-        return '';
-    }
-  });
-
-  observer.onConnected(mainRef, () => {
+  onConnected(mainRef, () => {
     setMetaTheme(CSS_VARS['--space-cadet-500']);
   });
 
   return (
-    <main
-      id="onboardingMain"
+    <div
       ref={mainRef}
-      class={[classes.onboardingView, supplementaryClass]}
+      id="onboardingMain"
+      class={[classes.onboardingView, stepClass]}
     >
-      <router.Outlet class={classes.startOutlet} />
+      <div data-outlet class={classes.startOutlet}>
+        <Outlet />
+      </div>
       <BackButton class={classes.backButton} />
       <InstallPromptDrawer />
-    </main>
+    </div>
   );
 }

@@ -1,107 +1,187 @@
-import type { Db } from '#/services/database/types';
-import type { Notifications } from '#/services/notifications/types';
+/**
+ * Small request/response helpers for talking to workers.
+ *
+ * Every request carries an id and gets exactly one reply: either the
+ * handler's result or the error it threw. A request can therefore never hang
+ * because its handler failed.
+ */
 
-type ChannelName = 'db' | 'notifications';
-interface ChannelSenders {
-  db: Db.Fn;
-  notifications: Notifications.Fn;
-}
-interface ChannelMessageMaps {
-  db: Db.MessageHandlerMap;
-  notifications: Notifications.MessageHandlerMap;
-}
-
-export interface PromiseHandler {
-  // biome-ignore lint/complexity/noBannedTypes: <explanation>
-  resolve: Function;
-  // biome-ignore lint/complexity/noBannedTypes: <explanation>
-  reject: Function;
+interface TypedMessage {
+  type: string;
 }
 
-export const Bridge = {
-  /**
-   * Creates an async sender function for communication with a different worker.
-   * @param name - The name of the BroadcastChannel to use for communication.
-   * @param then - A callback that should fire once a stable connection has been established.
-   * @returns A sender function that can be used to send messages to the receiver.
-   */
-  sender<C extends ChannelName>(name: C, then?: () => void): ChannelSenders[C] {
-    let receiverReady = false;
-    let callbackFired = false;
-    const idToPromiseMap = new Map<string, PromiseHandler>();
-    const messageQueue: Array<{ id: string; message: unknown }> = [];
-    const channel = new BroadcastChannel(name);
+interface RequestEnvelope {
+  id: string;
+  message: TypedMessage;
+}
 
-    const handleSend = (data: unknown) => {
-      return new Promise((resolve, reject) => {
-        const id = crypto.randomUUID();
-        const message = JSON.parse(JSON.stringify(data));
+interface SuccessEnvelope {
+  id: string;
+  ok: true;
+  value: unknown;
+}
 
-        idToPromiseMap.set(id, { reject, resolve });
+interface FailureEnvelope {
+  id: string;
+  ok: false;
+  error: string;
+}
 
-        if (receiverReady) {
-          channel.postMessage({ id, message });
-        } else {
-          messageQueue.push({ id, message });
-        }
+type ResponseEnvelope = SuccessEnvelope | FailureEnvelope;
+
+/** The parts of a dedicated worker's global scope used here. */
+interface WorkerScope {
+  addEventListener(
+    type: 'message',
+    listener: (event: MessageEvent) => void
+  ): void;
+  postMessage(message: unknown): void;
+}
+
+interface Pending {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: handlers are typed by callers.
+type HandlerMap = Record<string, (data: any) => Promise<unknown>>;
+
+function createId() {
+  return typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random()}`;
+}
+
+function toErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Creates a typed function that sends requests to a dedicated worker.
+ *
+ * A dedicated worker belongs to one tab, so (unlike a BroadcastChannel)
+ * requests from other tabs never reach it and are never handled twice.
+ */
+export function connectWorker<Fn>(worker: Worker): Fn {
+  const pending = new Map<string, Pending>();
+
+  worker.addEventListener('message', (event: MessageEvent) => {
+    const response = event.data as ResponseEnvelope;
+    const handler = pending.get(response?.id);
+    if (!handler) return;
+    pending.delete(response.id);
+    if (response.ok) handler.resolve(response.value);
+    else handler.reject(new Error(response.error));
+  });
+
+  worker.addEventListener('error', (event) => {
+    const error = new Error(event.message || 'The worker failed to load.');
+    for (const handler of pending.values()) handler.reject(error);
+    pending.clear();
+  });
+
+  const send = (message: TypedMessage) => {
+    return new Promise((resolve, reject) => {
+      const id = createId();
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ id, message } satisfies RequestEnvelope);
+    });
+  };
+
+  return send as Fn;
+}
+
+/** Answers requests sent with {@link connectWorker}, inside the worker. */
+export function serveWorker(handlers: HandlerMap) {
+  const scope = globalThis as unknown as WorkerScope;
+  scope.addEventListener('message', async (event: MessageEvent) => {
+    const request = event.data as RequestEnvelope;
+    if (!request?.id || !request.message?.type) return;
+    const handler = handlers[request.message.type];
+    let response: ResponseEnvelope;
+    if (!handler) {
+      response = {
+        id: request.id,
+        ok: false,
+        error: `Unknown request "${request.message.type}".`,
+      };
+    } else {
+      try {
+        response = { id: request.id, ok: true, value: await handler(request) };
+      } catch (error) {
+        console.error(error);
+        response = { id: request.id, ok: false, error: toErrorMessage(error) };
+      }
+    }
+    scope.postMessage(response);
+  });
+}
+
+const READY = '__ready__';
+const HELLO = '__hello__';
+
+/**
+ * Creates a typed sender for a receiver listening on a BroadcastChannel,
+ * used for the notifications service worker, which a page cannot reach
+ * with a dedicated worker. Requests are queued until the receiver answers
+ * the handshake.
+ */
+export function channelSender<Fn>(name: string): Fn {
+  const channel = new BroadcastChannel(name);
+  const pending = new Map<string, Pending>();
+  const queue: RequestEnvelope[] = [];
+  let ready = false;
+
+  channel.addEventListener('message', (event: MessageEvent) => {
+    const data = event.data;
+    if (data?.id === READY) {
+      ready = true;
+      for (const request of queue.splice(0)) channel.postMessage(request);
+      return;
+    }
+    const response = data as ResponseEnvelope;
+    const handler = pending.get(response?.id);
+    if (!handler || !('ok' in response)) return;
+    pending.delete(response.id);
+    if (response.ok) handler.resolve(response.value);
+    else handler.reject(new Error(response.error));
+  });
+  channel.postMessage({ id: HELLO });
+
+  const send = (message: TypedMessage) => {
+    return new Promise((resolve, reject) => {
+      const request = { id: createId(), message };
+      pending.set(request.id, { resolve, reject });
+      if (ready) channel.postMessage(request);
+      else queue.push(request);
+    });
+  };
+  return send as Fn;
+}
+
+/** Answers requests sent with {@link channelSender}. */
+export function channelReceiver(name: string, handlers: HandlerMap) {
+  const channel = new BroadcastChannel(name);
+  channel.addEventListener('message', async (event: MessageEvent) => {
+    const data = event.data;
+    if (data?.id === HELLO) {
+      channel.postMessage({ id: READY });
+      return;
+    }
+    const request = data as RequestEnvelope;
+    if (!request?.message?.type) return;
+    const handler = handlers[request.message.type];
+    if (!handler) return;
+    try {
+      const value = await handler(request);
+      channel.postMessage({ id: request.id, ok: true, value });
+    } catch (error) {
+      channel.postMessage({
+        id: request.id,
+        ok: false,
+        error: toErrorMessage(error),
       });
-    };
-
-    const handleResponse = (event: MessageEvent) => {
-      const { id, message } = event.data;
-
-      if (message === 'RECEIVER_READY') {
-        receiverReady = true;
-        while (messageQueue.length > 0) {
-          channel.postMessage(messageQueue.shift());
-        }
-        if (!callbackFired) {
-          then?.();
-          callbackFired = true;
-        }
-        return;
-      }
-
-      const { resolve } = idToPromiseMap.get(id) ?? {};
-      if (!resolve) {
-        const detail = { data: { id, message }, channel };
-        dispatchEvent(new CustomEvent('unpromptedmessage', { detail }));
-        return;
-      }
-      resolve(message);
-      idToPromiseMap.delete(id);
-    };
-
-    channel.addEventListener('message', handleResponse);
-    channel.postMessage({ id: crypto.randomUUID(), message: 'SENDER_READY' });
-
-    return handleSend as ChannelSenders[C];
-  },
-
-  /**
-   * Initializes a handler for messages that are received through a broadcast channel.
-   * @param name - The name of the BroadcastChannel to use for communication.
-   * @param handlers - An object that maps message types to handler functions.
-   * @returns A receiver function that can be used to handle messages from the sender.
-   */
-  receiver<C extends ChannelName>(name: C, handlers: ChannelMessageMaps[C]) {
-    const channel = new BroadcastChannel(name);
-    channel.onmessage = async (event: MessageEvent) => {
-      const data = event.data;
-      const { id } = data;
-
-      if (data.message === 'SENDER_READY') {
-        channel.postMessage({ id, message: 'RECEIVER_READY' });
-        return;
-      }
-
-      if (data.message === 'RECEIVER_READY') return;
-      if (data.message?.type && data.message.type in handlers) {
-        // @ts-ignore: The type of the message is checked in the messageHandlers map.
-        const response = await handlers[data.message.type]?.(data);
-        channel.postMessage({ id, message: response });
-      }
-    };
-    channel.postMessage({ id: crypto.randomUUID(), message: 'RECEIVER_READY' });
-  },
-};
+    }
+  });
+  channel.postMessage({ id: READY });
+}

@@ -1,30 +1,42 @@
 import { API_URL, BADGE_URL } from '#/data/constants';
-import { morningTime, notificationsEnabled } from '#/data/state';
+import type { AppState, MorningTime } from '#/data/state';
+import { channelSender } from '#/library/bridge';
 import workerUrl from './notifications.worker?worker&url';
-import type { FullNotificationOptions, ScheduledNotification } from './types';
-import { Bridge } from '#/library/bridge';
-import { Cell } from '@adbl/cells';
-// import { storeDeviceToken } from '../database';
+import type {
+  FullNotificationOptions,
+  Notifications,
+  ScheduledNotification,
+} from './types';
 
 let serviceWorkerRegistration: ServiceWorkerRegistration | null = null;
+let registration: Promise<void> | null = null;
+let send: Notifications.Fn | null = null;
 
-let toNotificationsWorker = Bridge.sender('notifications');
-export const fcmToken = Cell.source<string | null>(null);
-export const scheduledNotifications = Cell.source<ScheduledNotification[]>([]);
+function toNotificationsWorker<T extends Notifications.Requests.Request>(
+  message: T
+) {
+  send ??= channelSender<Notifications.Fn>('notifications');
+  return send(message);
+}
 
-scheduledNotifications.listen(async (scheduled_notifications) => {
-  await toNotificationsWorker({
+/** Sends the reminders the notification service should schedule. */
+export function scheduleNotifications(
+  scheduled_notifications: ScheduledNotification[]
+) {
+  return toNotificationsWorker({
     type: 'updateScheduledNotifications',
     scheduled_notifications,
   });
-});
+}
 
-export async function triggerNotification(options: FullNotificationOptions) {
-  if (!serviceWorkerRegistration) {
-    console.warn('Service worker is not registered.');
-    return;
-  }
-  if (notificationsEnabled.value === false) return;
+/** Shows a notification, if the user has turned notifications on. */
+export async function triggerNotification(
+  state: AppState,
+  options: FullNotificationOptions
+) {
+  if (!state.notificationsEnabled.get()) return;
+  await registration?.catch(() => {});
+  if (!serviceWorkerRegistration) return;
   const { title, ...rest } = options;
   try {
     await serviceWorkerRegistration.showNotification(title, {
@@ -36,70 +48,58 @@ export async function triggerNotification(options: FullNotificationOptions) {
   }
 }
 
-export async function subscribeToPushNotifications() {
-  // if (!serviceWorkerRegistration) {
-  //   console.warn('Service worker is not registered.');
-  //   return;
-  // }
-  // try {
-  //   const device_token = 'test-token';
-  //   await storeDeviceToken(device_token);
-  //   await toNotificationsWorker({ type: 'startScheduleLoop', device_token });
-  //   await setDefaultNotifications();
-  // } catch (error) {
-  //   console.error('An error occurred while retrieving token. ', error);
-  // }
+/** Push delivery is not wired to a backend yet. */
+export async function subscribeToPushNotifications() {}
+
+export async function disableNotifications() {
+  if (!API_URL) return;
+  await toNotificationsWorker({ type: 'stopScheduleLoop', apiUrl: API_URL });
 }
 
-export const disableNotifications = async () => {
-  fcmToken.value = null;
-  toNotificationsWorker({ type: 'stopScheduleLoop', apiUrl: API_URL });
-};
-
-export const registerNotificationServiceWorker = async () => {
+async function register() {
   if (!('serviceWorker' in navigator)) {
     console.warn('Service workers are not supported in this browser.');
     return;
   }
-
-  const options: RegistrationOptions = { type: 'module' };
-  const registration = await navigator.serviceWorker.register(
+  serviceWorkerRegistration = await navigator.serviceWorker.register(
     workerUrl,
-    options
+    { type: 'module' }
   );
-  serviceWorkerRegistration = registration;
-  if (notificationsEnabled.value) await subscribeToPushNotifications();
-  else await disableNotifications();
-};
+}
 
-export const refreshNotificationsServiceWorker = async () => {
-  if (!serviceWorkerRegistration) {
-    console.warn('Service worker is not registered.');
-    return;
-  }
+/** Registers the notification service worker once per page. */
+export function registerNotificationServiceWorker() {
+  registration ??= register().catch((error) => {
+    registration = null;
+    console.error('Could not register the notification service.', error);
+  });
+  return registration;
+}
 
-  await serviceWorkerRegistration.unregister();
-  await disableNotifications();
+export async function unregisterNotificationServiceWorker() {
+  await registration?.catch(() => {});
+  await serviceWorkerRegistration?.unregister();
+  serviceWorkerRegistration = null;
+  registration = null;
+}
+
+export async function refreshNotificationsServiceWorker() {
+  await unregisterNotificationServiceWorker();
+  await disableNotifications().catch((error) => console.error(error));
   await registerNotificationServiceWorker();
-  toNotificationsWorker = Bridge.sender('notifications');
-};
+}
 
-export const setDefaultNotifications = async () => {
-  const defaultNotifications: ScheduledNotification[] = [
-    // Default Morning Notification.
+export async function setDefaultNotifications(morningTime: MorningTime) {
+  const { hours, minutes } = morningTime;
+  await scheduleNotifications([
     {
-      hours: morningTime.value.hours,
-      minutes: morningTime.value.minutes,
+      hours,
+      minutes,
       notification_data: {
         title: 'Good Morning 💫',
         body: 'What will you do today?',
-        url: window.location.href,
+        url: window.location.origin,
       },
     },
-  ];
-
-  await toNotificationsWorker({
-    type: 'updateScheduledNotifications',
-    scheduled_notifications: defaultNotifications,
-  });
-};
+  ]);
+}

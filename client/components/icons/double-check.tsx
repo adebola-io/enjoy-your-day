@@ -6,6 +6,7 @@ export function DoubleCheckIcon(props: IconProps) {
       viewBox="0 0 26 14"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
       {...props}
     >
       <path

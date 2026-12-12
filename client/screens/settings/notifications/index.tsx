@@ -1,47 +1,55 @@
+import { useAppState } from '#/data/app-state';
+import { loadIconDataUrl } from '#/components/icon';
+import BellIcon from '#/components/icons/bell';
+import TvIcon from '#/components/icons/tv';
+import WifiIcon from '#/components/icons/wifi';
+import { SettingsItem, SettingsItemList } from '#/components/settings-item';
+import { StackLayerView } from '#/components/stack-layer-view';
+
+import { useQuery } from '#/library/route-query';
+import {
+  disableNotifications,
+  refreshNotificationsServiceWorker,
+  subscribeToPushNotifications,
+  triggerNotification,
+} from '#/services/notifications';
+import { CSS_VARS } from '#/styles/variables';
+import { Cell } from 'retend';
 import NotificationPromptDrawer, {
   notificationDrawerQuery,
 } from './notification-prompt-drawer';
-import { SettingsItem, SettingsItemList } from '#/components/settings-item';
-import TvIcon from '#/components/icons/tv';
-import WifiIcon from '#/components/icons/wifi';
-import BellIcon from '#/components/icons/bell';
-import { StackLayerView } from '#/components/stack-layer-view';
-import { notificationsEnabled } from '#/data/state';
-import { loadIconDataUrl } from '#/components/icon';
-import {
-  triggerNotification,
-  subscribeToPushNotifications,
-  disableNotifications,
-  refreshNotificationsServiceWorker,
-} from '#/services/notifications';
-import { CSS_VARS } from '#/styles/variables';
-import { Cell } from '@adbl/cells';
-import { useObserver } from '@adbl/unfinished';
 import classes from './notifications.module.css';
-import { addRouteQuery, useRouteQuery } from '@adbl/iota/utils/router';
 
 export default function NotificationsLayer() {
-  const observer = useObserver();
-  const notificationsPageIsOpen = useRouteQuery('level-one', 'notifications');
-  const inputRef = Cell.source<HTMLInputElement | null>(null);
-  const itemsDisabled = Cell.derived(() => !notificationsEnabled.value);
+  const query = useQuery();
+  return (
+    <StackLayerView
+      open={query.has('level-one', 'notifications')}
+      content={() => <NotificationsContent />}
+    />
+  );
+}
 
-  const showNotificationDrawer = async () => {
-    await addRouteQuery(notificationDrawerQuery, 'true');
-  };
+function NotificationsContent() {
+  const appState = useAppState();
+  const { notificationsEnabled } = appState;
+  const query = useQuery();
+  const itemsDisabled = Cell.derived(() => !notificationsEnabled.get());
 
   const handleNotificationsChange = function (this: HTMLInputElement) {
-    if (notificationsEnabled.value && !this.checked) {
-      notificationsEnabled.value = false;
+    if (!this.checked) {
+      notificationsEnabled.set(false);
       return;
     }
-    if (this.checked && !notificationsEnabled.value) showNotificationDrawer();
-    this.checked = false;
+    // Turning notifications on needs the browser's permission first; the
+    // toggle only flips once it is granted.
+    this.checked = notificationsEnabled.get();
+    if (!notificationsEnabled.get()) query.add(notificationDrawerQuery, 'true');
   };
 
   const sendTestNotification = async () => {
     const color = CSS_VARS['--space-cadet-200'];
-    await triggerNotification({
+    await triggerNotification(appState, {
       title: 'Testing...',
       body: 'This is a test notification from Enjoy Your Day.',
       icon: await loadIconDataUrl('bell', { color }),
@@ -49,56 +57,49 @@ export default function NotificationsLayer() {
     });
   };
 
-  const notificationChangeListener = (notificationsEnabled: boolean) => {
-    if (!inputRef.value) return;
-    inputRef.value.checked = notificationsEnabled;
-    if (notificationsEnabled) subscribeToPushNotifications();
-    else disableNotifications();
+  const refreshService = () => {
+    refreshNotificationsServiceWorker().catch((error) => console.error(error));
   };
 
-  observer.onConnected(inputRef, () => {
-    notificationsEnabled.listen(notificationChangeListener);
-    return () => notificationsEnabled.ignore(notificationChangeListener);
+  notificationsEnabled.listen((enabled) => {
+    const task = enabled
+      ? subscribeToPushNotifications()
+      : disableNotifications();
+    task.catch((error) => console.error(error));
   });
 
   return (
-    <StackLayerView
-      open={notificationsPageIsOpen}
-      content={() => (
-        <SettingsItemList
-          subList
-          id="notificationsView"
-          class={classes.shrinkWrapper}
-          heading="Notifications"
-        >
-          <SettingsItem
-            type="toggle"
-            inputRef={inputRef}
-            title="Enable Notifications"
-            description="Allow notifications to be displayed."
-            Icon={BellIcon}
-            onChange={handleNotificationsChange}
-            checked={notificationsEnabled}
-          />
-          <SettingsItem
-            type="button"
-            title="Test Notification"
-            description="Sends a test notification to your device."
-            Icon={WifiIcon}
-            onClick={sendTestNotification}
-            disabled={itemsDisabled}
-          />
-          <SettingsItem
-            type="button"
-            title="Refresh Service"
-            description="Reregisters the service for handling notifications."
-            Icon={TvIcon}
-            onClick={refreshNotificationsServiceWorker}
-            disabled={itemsDisabled}
-          />
-          <NotificationPromptDrawer />
-        </SettingsItemList>
-      )}
-    />
+    <SettingsItemList
+      subList
+      id="notificationsView"
+      heading="Notifications"
+      class={classes.shrinkWrapper}
+    >
+      <SettingsItem
+        type="toggle"
+        title="Enable Notifications"
+        description="Allow notifications to be displayed."
+        Icon={BellIcon}
+        checked={notificationsEnabled}
+        onChange={handleNotificationsChange}
+      />
+      <SettingsItem
+        type="button"
+        title="Test Notification"
+        description="Sends a test notification to your device."
+        Icon={WifiIcon}
+        disabled={itemsDisabled}
+        onClick={sendTestNotification}
+      />
+      <SettingsItem
+        type="button"
+        title="Refresh Service"
+        description="Reregisters the service for handling notifications."
+        Icon={TvIcon}
+        disabled={itemsDisabled}
+        onClick={refreshService}
+      />
+      <NotificationPromptDrawer />
+    </SettingsItemList>
   );
 }

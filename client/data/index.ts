@@ -2,7 +2,7 @@ import HomeIcon from '#/components/icons/home';
 import BarChartIcon from '#/components/icons/bar-chart';
 
 import type { IconProps } from '#/components/icons/props';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import type { JSX } from 'retend/jsx-runtime';
 import SettingsIcon from '#/components/icons/settings';
 
 export interface NavigationLink {

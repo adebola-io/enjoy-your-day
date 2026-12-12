@@ -81,7 +81,7 @@
 
 .fadedText {
   display: grid;
-  color: var(--space-cadet-200);
+  color: light-dark(var(--space-cadet-300), var(--space-cadet-100));
   animation: var(--fade-in) calc(var(--default-duration) * 2) ease-out;
   text-wrap: balance;
   font: var(--base-regular);

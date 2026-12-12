@@ -1,24 +1,24 @@
-import { timeOfDay } from '#/data/state';
+import { useAppState } from '#/data/app-state';
+
 import { CSS_VARS } from '#/styles/variables';
-import { Cell } from '@adbl/cells';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import { Cell } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
+
+const greetings = {
+  morning: 'Good morning',
+  afternoon: 'Good afternoon',
+  evening: 'Good evening',
+} as const;
 
 export function TimeBasedGreeting(props: JSX.IntrinsicElements['span']) {
-  const greeting = Cell.derived(() => {
-    switch (timeOfDay.value) {
-      case 'morning':
-        return 'Good morning';
-      case 'afternoon':
-        return 'Good afternoon';
-      case 'evening':
-        return 'Good evening';
-    }
-  });
+  const { timeOfDay } = useAppState();
+  const greeting = Cell.derived(() => greetings[timeOfDay.get()]);
+  const dotStyle = { color: CSS_VARS['--space-cadet-200'] };
 
   return (
     <span {...props}>
       {greeting}
-      <span style={{ color: CSS_VARS['--space-cadet-200'] }}>.</span>
+      <span style={dotStyle}>.</span>
     </span>
   );
 }

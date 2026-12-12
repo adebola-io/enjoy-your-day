@@ -1,6 +1,8 @@
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
+import { useAppState } from '#/data/app-state';
 import type { IconProps } from '#/components/icons/props';
-import { involvementLevel } from '#/data/state';
+
+import { Cell } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
 import classes from './involvement-level.module.css';
 
 type LabelProps = JSX.IntrinsicElements['label'];
@@ -9,17 +11,17 @@ interface InvolvementLevelProps extends LabelProps {
   title: string;
   description: string;
   color: string;
-  checked?: JSX.ValueOrCell<boolean>;
   Icon: (props: IconProps) => JSX.Template;
 }
 
 export function InvolvementLevel(props: InvolvementLevelProps) {
-  const { title, checked, Icon, description, color, value, ...rest } = props;
+  const { title, Icon, description, color, value, ...rest } = props;
+  const { involvementLevel } = useAppState();
   const styles = { '--level-color': color, '--level-value': value };
+  const checked = Cell.derived(() => involvementLevel.get() === value);
 
   const handleCheck = function (this: HTMLInputElement) {
-    if (!this.checked) return;
-    involvementLevel.value = Number(this.value);
+    if (this.checked) involvementLevel.set(value);
   };
 
   return (
@@ -28,7 +30,7 @@ export function InvolvementLevel(props: InvolvementLevelProps) {
       <input
         type="radio"
         name="involvementLevel"
-        value={value}
+        value={String(value)}
         required
         checked={checked}
         onChange={handleCheck}

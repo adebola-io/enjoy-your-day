@@ -1,0 +1,3 @@
+# Retend's preview builds depend on a preview build of @adbl/cells by URL
+# (pkg.pr.new), which pnpm blocks in sub-dependencies by default.
+blockExoticSubdeps: false

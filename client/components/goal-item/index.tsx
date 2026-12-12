@@ -1,43 +1,38 @@
-import type { IconName } from '#/library/icon-name';
-import { elementAnimationsFinished } from '#/library/utils';
-import { useObserver } from '@adbl/unfinished';
 import { InlinedIcon } from '#/components/inlined-icon';
-import type { JSX } from '@adbl/unfinished/jsx-runtime';
-import { If } from '@adbl/unfinished';
-import { Cell } from '@adbl/cells';
-import { Icon } from '../icon';
 import { XIcon } from '#/components/icons/x';
-import { Temporal } from 'temporal-polyfill';
+import type { IconName } from '#/library/icon-name';
+import { Cell, If, onConnected } from 'retend';
+import type { JSX } from 'retend/jsx-runtime';
+import { Icon } from '../icon';
 import classes from './goal-item.module.css';
+import { watchSwipeAway } from './swipe';
+import { GoalTimeStamp } from './timestamp';
 
-type DivProps = JSX.IntrinsicElements['div'];
-export interface GoalItemProps extends DivProps {
+export interface GoalItemGoal {
   title: string;
   icon: IconName;
-  index?: Cell<number>;
   color: string;
   instruction: string;
+}
+
+type DivProps = Omit<JSX.IntrinsicElements['div'], 'ref'>;
+export interface GoalItemProps extends DivProps {
+  goal: GoalItemGoal;
+  index?: Cell<number>;
+  /** Rendered in a swipeable list (scrolled to the resting position). */
   listItem?: boolean;
+  /** Makes the whole item a label for this input id. */
   labelFor?: JSX.ValueOrCell<string>;
   cancelable?: boolean;
   timeStamp?: string | null;
   containerClass?: JSX.ValueOrCell<string>;
-  onRemove?: (
-    item: number,
-    container: HTMLElement,
-    type: 'Swipe' | 'Tap'
-  ) => void;
+  /** Called once when the item is tapped away or swiped away. */
+  onRemove?: (how: 'Swipe' | 'Tap') => void;
 }
 
 export function GoalItem(props: GoalItemProps) {
-  const containerRef = Cell.source<HTMLElement | null>(null);
-  const wrapperRef = Cell.source<HTMLElement | null>(null);
-  const observer = useObserver();
   const {
-    title,
-    icon,
-    color,
-    instruction,
+    goal,
     labelFor,
     timeStamp,
     index,
@@ -47,111 +42,123 @@ export function GoalItem(props: GoalItemProps) {
     listItem = true,
     ...rest
   } = props;
-  const styles = { '--level': index, '--bg-color': color };
+  const containerRef = Cell.source<HTMLElement | null>(null);
+  const wrapperRef = Cell.source<HTMLElement | null>(null);
+  const styles = { '--level': index ?? 0, '--bg-color': goal.color };
+  const containerClasses = [classes.container, containerClass, 'goal-card'];
+  let removed = false;
 
-  const removeItem = () => {
-    if (!containerRef.value || !index) return;
-    onRemove?.(index.value, containerRef.value, 'Tap');
+  const remove = (how: 'Swipe' | 'Tap') => {
+    // Swiping fires the observer more than once, and a tap can land during
+    // a swipe; the item is only ever removed once.
+    if (removed || !onRemove) return;
+    removed = true;
+    onRemove(how);
   };
+  const removeByTap = () => remove('Tap');
+  const removeBySwipe = () => remove('Swipe');
 
-  observer.onConnected(wrapperRef, async (wrapper) => {
-    // Intersection Observer doesn't work on cell values directly
-    // because they are proxies.
-    const container = containerRef.deproxy();
-
-    if (listItem) {
-      container.scrollLeft = container.scrollWidth;
-    }
-
-    const callback = ([entry]: IntersectionObserverEntry[]) => {
-      if (
-        !entry.isIntersecting &&
-        index &&
-        wrapper.checkVisibility() &&
-        container.checkVisibility()
-      ) {
-        onRemove?.(index.value, container, 'Swipe');
-      }
-    };
-    const options = { root: container, threshold: 0.55 };
-    const intersectObserver = new IntersectionObserver(callback, options);
-    await elementAnimationsFinished(container);
-
-    const timeout = setTimeout(() => intersectObserver.observe(wrapper), 1000);
-
-    return () => {
-      clearTimeout(timeout);
-      intersectObserver.disconnect();
-    };
+  onConnected(wrapperRef, (wrapper) => {
+    const container = containerRef.peek();
+    if (!container || !cancelable || !onRemove) return;
+    if (listItem) container.scrollLeft = container.scrollWidth;
+    return watchSwipeAway(container, wrapper, removeBySwipe);
   });
 
-  const containProps = {
-    ref: containerRef,
-    class: [classes.container, containerClass, 'goal-card'],
-    style: styles,
-    'data-cancelable': cancelable,
-  };
-
-  const Content = () => (
-    <div
-      ref={wrapperRef}
+  const body = (
+    <GoalItemBody
       {...rest}
-      class={[classes.scrollSnapWrapper, rest.class]}
-    >
-      <Icon
-        name={icon}
-        class={[classes.icon, classes.goalIcon]}
-        color="white"
-        secondaryColor={color}
-        title="Icon related to the goal"
-        inline
-      />
-      <h2 class={classes.title}>
-        {title}
-        {If(timeStamp, GoalTimeStamp)}
-      </h2>
-      <p class={classes.instruction}>{instruction}</p>
-      {If(cancelable, () => (
-        <button type="button" class={classes.cancelBtn} onClick={removeItem}>
-          <InlinedIcon
-            Icon={XIcon}
-            class={classes.icon}
-            color="white"
-            secondaryColor={color}
-            title="Remove Goal"
-          />
-        </button>
-      ))}
-    </div>
+      wrapperRef={wrapperRef}
+      goal={goal}
+      timeStamp={timeStamp}
+      cancelable={cancelable}
+      onRemove={removeByTap}
+    />
   );
 
-  if (labelFor) {
+  if (labelFor !== undefined) {
     return (
-      <label {...containProps} for={labelFor}>
-        <Content />
+      <label
+        ref={containerRef}
+        data-cancelable={cancelable}
+        for={labelFor}
+        class={containerClasses}
+        style={styles}
+      >
+        {body}
       </label>
     );
   }
 
   return (
-    <div {...containProps}>
-      <Content />
+    <div
+      ref={containerRef}
+      data-cancelable={cancelable}
+      class={containerClasses}
+      style={styles}
+    >
+      {body}
     </div>
   );
 }
 
-function GoalTimeStamp(stamp: string) {
-  const locale = navigator.languages[0];
-  const options: Intl.DateTimeFormatOptions = {
-    hour: '2-digit',
-    minute: '2-digit',
-  };
-  const temporal = Temporal.PlainDateTime.from(stamp);
-  const time = temporal.toLocaleString(locale, options);
+interface GoalItemBodyProps extends DivProps {
+  wrapperRef: Cell<HTMLElement | null>;
+  goal: GoalItemGoal;
+  timeStamp?: string | null;
+  cancelable: boolean;
+  onRemove: () => void;
+}
+
+function GoalItemBody(props: GoalItemBodyProps) {
+  const {
+    wrapperRef,
+    goal,
+    timeStamp,
+    cancelable,
+    onRemove,
+    class: className,
+    ...rest
+  } = props;
+  const { title, icon, color, instruction } = goal;
+
   return (
-    <>
-      {' '}
-      • <time class={classes.timeStamp}>{time}</time>
-    </>
+    <div
+      {...rest}
+      ref={wrapperRef}
+      class={[classes.scrollSnapWrapper, className]}
+    >
+      <Icon
+        name={icon}
+        color="white"
+        secondaryColor={color}
+        class={[classes.icon, classes.goalIcon]}
+      />
+      <h2 title={title} class={classes.title}>
+        {title}
+        {If(timeStamp, (stamp) => (
+          <GoalTimeStamp stamp={stamp} />
+        ))}
+      </h2>
+      <p title={instruction} class={classes.instruction}>
+        {instruction}
+      </p>
+      {If(cancelable, () => (
+        <button
+          type="button"
+          title="Remove goal"
+          class={classes.cancelBtn}
+          onClick={onRemove}
+        >
+          <InlinedIcon
+            Icon={XIcon}
+            color="white"
+            secondaryColor={color}
+            title="Remove Goal"
+            class={classes.icon}
+          />
+        </button>
+      ))}
+    </div>
   );
 }

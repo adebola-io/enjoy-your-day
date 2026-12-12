@@ -1,153 +1,129 @@
+import { useAppState } from '#/data/app-state';
 import { ImmersiveView } from '#/components/immersive-view';
 import { Input } from '#/components/input';
-import { Cell } from '@adbl/cells';
+import { addGoalToToday } from '#/data/daily';
+import type { GoalPropsSerialized } from '#/data/entities';
+
+import { isSafari } from '#/library/app-environment';
+import { useQuery } from '#/library/route-query';
+import { wait } from '#/library/utils';
 import {
   getAutoCompleteSuggestions,
   getExampleGoalInstruction,
 } from '#/services/database';
-import { dailyGoals, selectedCategories } from '#/data/state';
-import type {
-  GoalProps,
-  GoalPropsSerialized,
-  GoalStateSerialized,
-} from '#/data/entities';
-import { Icon } from '#/components/icon';
-import GoalDetailsDrawer, { drawerQuery } from './goal-details';
-import { useObserver } from '@adbl/unfinished';
-import { isSafari } from '#/library/app-environment';
-import {
-  FluidList,
-  type ListTemplateProps,
-} from '@adbl/iota/components/fluid-list';
-import { Button } from '#/components/button';
+import { Cell, onConnected } from 'retend';
+import { FluidList } from 'retend-utils/components';
 import classes from './extra-goals.module.css';
-import {
-  addRouteQuery,
-  removeRouteQuery,
-  useRouteQuery,
-} from '@adbl/iota/utils/router';
+import GoalDetailsDrawer from './goal-details';
 
-export const extraGoalsPageQuery = 'extra-goals-query';
+import { extraGoalsPageQuery, previewGoalQuery } from './queries';
+import { PreviewButtons, SuggestionItem } from './suggestion-parts';
+
+export { extraGoalsPageQuery, previewGoalQuery };
+
 export default function ExtraGoalsView() {
+  const query = useQuery();
   return (
     <ImmersiveView
       id="extraGoalsView"
-      class={classes.container}
-      open={useRouteQuery(extraGoalsPageQuery)}
-      content={ExtraGoalsViewContent}
+      aria-label="Add a goal"
+      open={query.has(extraGoalsPageQuery)}
       data-stagger-children
+      class={classes.container}
+      content={() => <ExtraGoalsViewContent />}
     />
   );
 }
 
 function ExtraGoalsViewContent() {
-  const observer = useObserver();
+  const appState = useAppState();
+  const { dailyGoals, selectedCategories } = appState;
+  const query = useQuery();
   const inputRef = Cell.source<HTMLInputElement | null>(null);
   const searchQuery = Cell.source('');
   const exampleGoal = Cell.source('');
-  const autoCompleteOptions = Cell.source<GoalProps[]>([]);
-  const selectedGoalsUuids = Cell.derived(() =>
-    dailyGoals.value.map((g) => g.goal.uuid)
-  );
+  const selectedGoalsUuids = Cell.derived(() => {
+    return dailyGoals.get().map((g) => g.goal.uuid);
+  });
+  // Superseded searches are dropped, so slow answers for an older query
+  // never replace the results for what is typed now.
+  const autoCompleteOptions = Cell.derivedAsync(async (get) => {
+    return getAutoCompleteSuggestions(
+      get(searchQuery),
+      get(selectedGoalsUuids),
+      7
+    );
+  });
+  let adding = false;
 
   const addGoal = async (goal: GoalPropsSerialized) => {
-    removeRouteQuery(drawerQuery);
-    await new Promise((r) => setTimeout(r, 200));
-    await removeRouteQuery(extraGoalsPageQuery);
-    await new Promise((r) => setTimeout(r, 200));
-    const dateAdded = new Date(goal.dateAdded).toISOString();
-    const goalState: GoalStateSerialized = {
-      state: 'scheduled',
-      goal: { ...goal, dateAdded },
-      updatedAt: null,
-    };
-    dailyGoals.value.push(goalState);
+    if (adding) return;
+    adding = true;
+    try {
+      await query.remove(previewGoalQuery, extraGoalsPageQuery);
+      // Let the page close first, so the new goal animates into the list.
+      await wait(200);
+      addGoalToToday(appState, goal);
+    } finally {
+      adding = false;
+    }
   };
-
-  observer.onConnected(inputRef, async (input) => {
-    input.focus();
-    const selectedGoals = selectedGoalsUuids.value;
-    const categories = selectedCategories.value;
-    const example = await getExampleGoalInstruction(selectedGoals, categories);
-    exampleGoal.value = `e.g. ${example}`;
-  });
-
-  searchQuery.listen(async (query) => {
-    const uuids = selectedGoalsUuids.value;
-    const options = await getAutoCompleteSuggestions(query, uuids, 7);
-    autoCompleteOptions.value = options;
-  });
 
   const handleInputBlur = async (event: FocusEvent) => {
-    // TODO: For some reason, Safari's relatedTarget is always null.
-    if (isSafari() && searchQuery.value.length) return;
+    // Safari reports no relatedTarget for buttons, so typing keeps it open.
+    if (isSafari() && searchQuery.get().length) return;
     if (event.relatedTarget instanceof HTMLButtonElement) return;
     if (event.relatedTarget instanceof HTMLLIElement) return;
-    await removeRouteQuery(extraGoalsPageQuery);
+    await query.remove(extraGoalsPageQuery);
   };
 
-  const AutoCompleteOption = (props: ListTemplateProps<GoalProps>) => {
-    const option = props.item;
-    const openGoalCard = async () => {
-      await removeRouteQuery(drawerQuery);
-      addRouteQuery(drawerQuery, option.uuid);
-    };
-    return (
-      <li class={classes.autoCompleteItem}>
-        <button
-          class={classes.autoCompleteItemButton}
-          type="button"
-          onClick={openGoalCard}
-        >
-          <div class={classes.autoCompleteItemIconContainer}>
-            <Icon name={option.icon} class={classes.autoCompleteItemIcon} />
-          </div>
-          <span class={classes.autoCompleteItemText}>
-            {option.instruction.toLowerCase()}
-          </span>
-        </button>
-      </li>
-    );
-  };
-
-  const GoalDetailsDrawerButtons = (goal: GoalPropsSerialized) => (
-    <>
-      <Button
-        rounded
-        variant="outlined"
-        class={classes.closeBtn}
-        onClick={() => removeRouteQuery(drawerQuery)}
-      >
-        Close
-      </Button>
-      <Button rounded class={classes.addBtn} onClick={() => addGoal(goal)}>
-        Add
-      </Button>
-    </>
+  const renderPreviewButtons = (goal: GoalPropsSerialized) => (
+    <PreviewButtons goal={goal} onAdd={addGoal} />
   );
+
+  onConnected(inputRef, (input) => {
+    input.focus();
+    let cancelled = false;
+    getExampleGoalInstruction(
+      selectedGoalsUuids.peek(),
+      selectedCategories.peek()
+    )
+      .then((example) => {
+        if (!cancelled && example) exampleGoal.set(`e.g. ${example}`);
+      })
+      .catch((error) => console.error(error));
+    return () => {
+      cancelled = true;
+    };
+  });
 
   return (
     <>
       <h2 class={classes.heading}>Add a new goal.</h2>
       <Input
         ref={inputRef}
-        class={classes.input}
         model={searchQuery}
         type="search"
         placeholder={exampleGoal}
         rounded
+        class={classes.input}
         onBlur={handleInputBlur}
       />
-      <FluidList
-        items={autoCompleteOptions}
-        itemKey="uuid"
-        itemWidth="100dvw"
-        speed="calc(var(--default-duration) * 2)"
-        Template={AutoCompleteOption}
-      />
+      <div class={classes.suggestions}>
+        <FluidList
+          items={autoCompleteOptions}
+          itemKey="uuid"
+          itemWidth="100dvw"
+          itemHeight="var(--suggestion-row-height)"
+          speed="calc(var(--default-duration) * 2)"
+          Template={SuggestionItem}
+          class={classes.suggestionList}
+        />
+      </div>
       <GoalDetailsDrawer
-        shrinkTarget="#extraGoalsView"
-        buttons={GoalDetailsDrawerButtons}
+        queryKey={previewGoalQuery}
+        shrinkTarget="extraGoalsView"
+        buttons={renderPreviewButtons}
       />
     </>
   );

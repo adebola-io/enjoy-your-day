@@ -1,93 +1,141 @@
-import { getAutoRecommendations } from '#/services/database';
-import { finalTexts, headings } from '#/data/headings';
-import { NoOp } from '#/library/utils';
-import { useObserver } from '@adbl/unfinished';
-import GoalCardsLayer from './goal-cards-layer';
-import { Cell } from '@adbl/cells';
-import { Switch } from '@adbl/unfinished';
-import { useRouter } from '@adbl/unfinished/router';
-import { Loader } from '#/components/loader';
+import { useAppState } from '#/data/app-state';
 import { StackLayerView } from '#/components/stack-layer-view';
 import { ViewGroup } from '#/components/view-group';
-import { dailyGoals, involvementLevel, selectedCategories } from '#/data/state';
-import AutoSelectEditLayer from './auto-select-edit-layer';
-import { BackButton } from '#/components/back-button';
-import { ConfirmDrawer } from './confirm-drawer';
-import classes from './auto-select.module.css';
-import { addRouteQuery, useRouteQuery } from '@adbl/iota/utils/router';
-import { useResourceState } from '@adbl/iota/hooks/use-resource-state';
+import type { GoalPropsSerialized } from '#/data/entities';
 
-export default async function AutoSelectLayer() {
+import { useQuery } from '#/library/route-query';
+import { recommendGoals } from '#/data/daily';
+import type { AutoRecommendationRequest } from '#/services/database';
+import { Cell, onSetup, Switch } from 'retend';
+import { type Router, useRouter } from 'retend/router';
+import AutoSelectEditLayer from './auto-select-edit-layer';
+import classes from './auto-select.module.css';
+import { Pending, RecommendationError } from './pending';
+import { AUTO_SELECT_QUERIES, ConfirmDrawer } from './confirm-drawer';
+import GoalCardsLayer from './goal-cards-layer';
+
+export default function AutoSelectLayer() {
+  const query = useQuery();
   return (
     <StackLayerView
+      aria-label="Plan your day"
+      open={query.has('auto-select')}
       class={classes.slide}
-      open={useRouteQuery('auto-select')}
-      content={AutoSelectSlideContent}
+      content={() => <AutoSelectSlideContent />}
     />
   );
 }
 
+type Status = 'pending' | 'ready' | 'error';
+
+/**
+ * Older links open the layer without the cards view; adds it without
+ * creating an extra history entry.
+ */
+function addCardsView(router: Router) {
+  const { path, query: params } = router.getCurrentRoute().peek();
+  if (params.has('cards-view')) return;
+  const next = new URLSearchParams(params.toString());
+  next.set('cards-view', '');
+  router.replace(`${path}?${next}`);
+}
+
 function AutoSelectSlideContent() {
-  const observer = useObserver();
+  const appState = useAppState();
+  const { dailyGoals, hasDailyGoals, involvementLevel, selectedCategories } =
+    appState;
   const router = useRouter();
-  const route = router.getCurrentRoute();
-  const currentStage = Cell.derived(() => route.value.query.get('stage'));
-  const containerRef = Cell.source<HTMLButtonElement | null>(null);
-  const resource = Cell.async(getAutoRecommendations);
-  const state = useResourceState(resource);
-
-  if (dailyGoals.value.length > 0) {
-    router.replace('/home');
-    return;
-  }
-
-  observer.onConnected(containerRef, async () => {
-    if (currentStage.value === 'edit') {
-      resource.data.value = [];
-      return;
+  const query = useQuery();
+  const goals = Cell.source<GoalPropsSerialized[]>([]);
+  const recommendation = Cell.task((request: AutoRecommendationRequest) => {
+    return recommendGoals(appState, request);
+  });
+  // "Select for me" waits for its first recommendations before showing
+  // anything; "Create a plan" starts from an empty list straight away.
+  const awaitingRecommendations = Cell.source(
+    query.get('stage').peek() !== 'edit'
+  );
+  const status = Cell.derived<Status>(() => {
+    if (recommendation.error.get()) return 'error';
+    if (recommendation.pending.get() || awaitingRecommendations.get()) {
+      return 'pending';
     }
-    await addRouteQuery('cards-view');
-    const categories = selectedCategories.value;
-    const preferredInvolvementLevel = involvementLevel.value;
-    await resource.run({ categories, preferredInvolvementLevel });
+    return 'ready';
+  });
+  const errorMessage = Cell.derived(() => {
+    return recommendation.error.get()?.message ?? '';
   });
 
-  const ErrorOccurred = () => <div>Error, {resource.error.value?.message}</div>;
+  const recommend = async () => {
+    const result = await recommendation.runWith({
+      categories: selectedCategories.get(),
+      preferredInvolvementLevel: involvementLevel.get(),
+    });
+    // `runWith` reports failures through `.error` instead of throwing.
+    if (recommendation.error.get()) return;
+    Cell.batch(() => {
+      goals.set(result ?? []);
+      awaitingRecommendations.set(false);
+    });
+  };
 
-  const Success = () => (
+  const addGoal = (goal: GoalPropsSerialized) => {
+    const others = goals.get().filter((g) => g.uuid !== goal.uuid);
+    goals.set([goal, ...others]);
+  };
+
+  const removeGoal = (uuid: string) => {
+    goals.set(goals.get().filter((g) => g.uuid !== uuid));
+  };
+
+  let savingHere = false;
+  const handleSaveStart = () => {
+    savingHere = true;
+  };
+
+  const Ready = () => (
     <>
-      <GoalCardsLayer goals={resource.data} />
-      <AutoSelectEditLayer goals={resource.data} />
-      <ConfirmDrawer goals={resource.data} />
+      <GoalCardsLayer goals={goals} />
+      <AutoSelectEditLayer
+        goals={goals}
+        onAddGoal={addGoal}
+        onRemoveGoal={removeGoal}
+      />
+      <ConfirmDrawer goals={goals} onSaveStart={handleSaveStart} />
     </>
   );
 
+  const ErrorOccurred = () => (
+    <RecommendationError message={errorMessage} onRetry={recommend} />
+  );
+
+  // Today's goals were set elsewhere (another tab) while planning here:
+  // this plan can no longer be saved, so the planner closes.
+  hasDailyGoals.listen((hasGoals) => {
+    if (hasGoals && !savingHere) void query.remove(...AUTO_SELECT_QUERIES);
+  });
+
+  onSetup(() => {
+    if (dailyGoals.get().length > 0) {
+      // Today's goals are already set (maybe from another tab).
+      router.replace('/home');
+      return;
+    }
+    // "Create a plan" starts from an empty list; "Select for me" asks for
+    // recommendations.
+    if (query.get('stage').peek() !== 'edit') {
+      addCardsView(router);
+      void recommend();
+    }
+  });
+
   return (
-    <ViewGroup ref={containerRef}>
-      {Switch(state, {
-        inert: NoOp,
-        pending: Pending,
+    <ViewGroup>
+      {Switch(status, {
+        pending: () => <Pending />,
+        ready: Ready,
         error: ErrorOccurred,
-        success: Success,
       })}
     </ViewGroup>
-  );
-}
-
-function Pending() {
-  const headingIndex = Cell.source(0);
-  const headingSetIndex = Math.floor(Math.random() * headings.length);
-  const headingSet = headings[headingSetIndex].concat(finalTexts);
-  const heading = Cell.derived(() => headingSet[headingIndex.value]);
-  const changeHeading = () => headingIndex.value++;
-
-  return (
-    <div class={classes.pendingContainer}>
-      <BackButton class={classes.backButton} />
-      <Loader class={classes.autoSelectionLoader} />
-      <h2 class={classes.heading} onAnimationIteration={changeHeading}>
-        {heading}
-      </h2>
-    </div>
   );
 }

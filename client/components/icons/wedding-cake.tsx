@@ -6,6 +6,7 @@ export function WeddingCakeIcon(props: IconProps) {
       viewBox="0 0 50 50"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
       {...props}
     >
       <g clip-path="url(#clip0_959_37)" xmlns="http://www.w3.org/2000/svg">

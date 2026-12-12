@@ -6,6 +6,7 @@ export function ForkAndKnifeIcon(props: IconProps) {
       viewBox="0 0 14 20"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
       {...props}
     >
       <path

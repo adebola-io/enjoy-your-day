@@ -1,97 +1,106 @@
 import { BottomDrawer } from '#/components/bottom-drawer';
-import { Logo } from '#/components/logo';
 import { Button } from '#/components/button';
-import { Cell } from '@adbl/cells';
-import { For, useObserver } from '@adbl/unfinished';
+import { Logo } from '#/components/logo';
+import { PhoneMockup } from '#/components/phone-mockup';
+import { useQuery } from '#/library/route-query';
+import { installDetails } from '#/library/utils';
+import { Cell, For, onConnected } from 'retend';
+import { useRouter } from 'retend/router';
+import classes from './install-prompt-drawer.module.css';
 import {
   InstallationInstructionsDrawer,
   installInstructionsDrawerQuery,
 } from './nested-drawer';
-import { installDetails } from '#/library/utils';
-import { useRouter } from '@adbl/unfinished/router';
-import classes from './install-prompt-drawer.module.css';
-import { addRouteQuery } from '@adbl/iota/utils/router';
-import { PhoneMockup } from '@adbl/iota/components/phone-mockup';
+
+const fillerApps = Array.from({ length: 10 }, (_, i) => i);
+
+/** `navigator.getInstalledRelatedApps()` is only in Chromium browsers. */
+interface NavigatorWithRelatedApps extends Navigator {
+  getInstalledRelatedApps?: () => Promise<unknown[]>;
+}
+
+async function isAlreadyInstalled() {
+  const nav: NavigatorWithRelatedApps = navigator;
+  if (typeof nav.getInstalledRelatedApps !== 'function') return false;
+  if (window.parent !== window) return false;
+  try {
+    const apps = await nav.getInstalledRelatedApps();
+    return Array.isArray(apps) && apps.length > 0;
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+}
 
 export default function InstallPromptDrawer() {
-  const observer = useObserver();
   const router = useRouter();
+  const query = useQuery();
   const drawerRef = Cell.source<HTMLDialogElement | null>(null);
   const drawerIsOpen = Cell.source(false);
-  const apps = Array(10);
-  const fillerApps = For(apps, () => <li class={classes.app} />);
 
-  const matchListener = (event: MediaQueryListEvent) => {
-    drawerIsOpen.value = !event.matches;
-  };
-  const closeDrawer = () => {
-    drawerIsOpen.value = false;
-  };
+  const closeDrawer = () => drawerIsOpen.set(false);
 
-  const openNestedDrawer = async () => {
-    await addRouteQuery(installInstructionsDrawerQuery, 'true');
-  };
+  const openNestedDrawer = () => query.add(installInstructionsDrawerQuery);
 
   const promptInstall = async () => {
-    if (!installDetails.deferredPrompt) {
-      openNestedDrawer();
+    const prompt = installDetails.deferredPrompt;
+    if (!prompt) {
+      await openNestedDrawer();
       return;
     }
-    const result = await installDetails.deferredPrompt.prompt?.();
-    if (result?.outcome === 'accepted') {
-      installDetails.deferredPrompt = undefined;
-      drawerIsOpen.value = false;
-    } else {
-      await openNestedDrawer();
-    }
+    // The browser's prompt can only be used once.
+    installDetails.deferredPrompt = undefined;
+    const result = await prompt.prompt();
+    if (result?.outcome === 'accepted') drawerIsOpen.set(false);
+    else await openNestedDrawer();
   };
 
-  observer.onConnected(drawerRef, async () => {
-    if (
-      'getInstalledRelatedApps' in navigator &&
-      typeof navigator.getInstalledRelatedApps === 'function' &&
-      (!window.parent || window.parent === window)
-    ) {
-      try {
-        const apps = await navigator.getInstalledRelatedApps();
-        if (Array.isArray(apps) && apps.length > 0) {
-          return () => {};
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
+  onConnected(drawerRef, () => {
+    const standalone = matchMedia('(display-mode: standalone)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      drawerIsOpen.set(!event.matches);
+    };
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
 
-    const isStandalone = matchMedia('(display-mode: standalone)');
-    isStandalone.addEventListener('change', matchListener);
-    setTimeout(() => {
-      drawerIsOpen.value = !isStandalone.matches;
-    }, 300);
-    return () => isStandalone.removeEventListener('change', matchListener);
+    isAlreadyInstalled().then((installed) => {
+      if (cancelled || installed) return;
+      standalone.addEventListener('change', handleChange);
+      timeout = setTimeout(() => drawerIsOpen.set(!standalone.matches), 300);
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      standalone.removeEventListener('change', handleChange);
+    };
   });
 
-  drawerIsOpen.listen((drawerIsOpen) => {
-    router.useViewTransitions = !drawerIsOpen;
+  drawerIsOpen.listen((open) => {
+    // View transitions would animate the page behind the drawer.
+    router.useViewTransitions = !open;
   });
 
   return (
     <BottomDrawer
-      id="installPromptDrawer"
-      class={classes.drawer}
       ref={drawerRef}
+      id="installPromptDrawer"
       open={drawerIsOpen}
-      shrinkTarget="#onboardingMain > unfinished-router-outlet > *"
+      shrinkTarget="nameForm"
       data-stagger-children={drawerIsOpen}
+      class={classes.drawer}
       onClose={closeDrawer}
     >
       <div class={classes.phoneContainer}>
         <PhoneMockup
-          class={classes.phone}
           phoneWidth="min(170px, 50dvw)"
           contentClasses={classes.phoneContent}
+          class={classes.phone}
         >
           <ul class={classes.appList}>
-            {fillerApps}
+            {For(fillerApps, () => (
+              <li class={classes.app} />
+            ))}
             <li class={[classes.app, classes.eydApp]}>
               <Logo class={classes.logo} />
             </li>
@@ -103,15 +112,15 @@ export default function InstallPromptDrawer() {
         access, faster performance, and everything else a tap away.
       </p>
       <Button
-        class={classes.installButton}
         rounded
         vibrate
         variant="secondary"
+        class={classes.installButton}
         onClick={promptInstall}
       >
         Install
       </Button>
-      <InstallationInstructionsDrawer shrinkTarget="#installPromptDrawer" />
+      <InstallationInstructionsDrawer shrinkTarget="installPromptDrawer" />
     </BottomDrawer>
   );
 }

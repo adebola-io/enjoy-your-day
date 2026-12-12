@@ -5,6 +5,8 @@
   color: white;
   transition-property: scale, translate, opacity;
   grid-template-rows: auto auto auto auto 1fr;
+  /* Two equal halves, so the buttons under the text match in width. */
+  grid-template-columns: 1fr 1fr;
   padding-block: var(--block-padding);
   padding-inline: var(--side-padding);
   gap: calc(var(--side-padding) * 0.25);

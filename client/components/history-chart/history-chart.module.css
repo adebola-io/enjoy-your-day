@@ -6,7 +6,10 @@
   overflow-x: auto;
   flex-direction: row-reverse;
   padding-block-start: calc(var(--block-padding) * 0.85);
-  padding-inline-end: 20dvw;
+  /* Room after today; capped so wide screens don't leave a wide gap. */
+  padding-inline-end: min(20dvw, 6rem);
+  /* Older days scroll off to the left: fade them rather than cut them. */
+  mask-image: linear-gradient(to right, transparent, black 2rem);
   background-image: url(./background.svg);
   column-gap: calc(var(--side-padding) * 0.5);
   overscroll-behavior-y: initial;

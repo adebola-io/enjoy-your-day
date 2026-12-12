@@ -35,9 +35,10 @@ export default function GoalCardsLayer(props: GoalCardsLayerProps) {
   );
 }
 
-/** The scroll position half a screen forwards or back, kept in range. */
-function halfPageFrom(ul: HTMLElement, direction: 1 | -1) {
-  const left = ul.scrollLeft + (direction * innerWidth) / 2;
+/** The scroll position one card forwards or back, kept in range. */
+function nextCardFrom(ul: HTMLElement, direction: 1 | -1) {
+  const step = ul.querySelector('li')?.offsetWidth ?? innerWidth / 2;
+  const left = ul.scrollLeft + direction * step;
   return Math.min(Math.max(left, 0), ul.scrollWidth);
 }
 
@@ -51,16 +52,13 @@ function GoalCards(props: GoalCardsLayerProps) {
   const scrollBy = (direction: 1 | -1) => {
     const ul = ulRef.peek();
     if (!ul) return;
-    ul.scrollTo({ left: halfPageFrom(ul, direction), behavior: 'smooth' });
+    ul.scrollTo({ left: nextCardFrom(ul, direction), behavior: 'smooth' });
   };
   const goForward = () => scrollBy(1);
   const goBack = () => scrollBy(-1);
 
-  // Inside the list for their placement, so wrapped in a list item.
   const NavigationButtons = () => (
-    <li class={classes.navigationButtons}>
-      <CardNavigation onBack={goBack} onForward={goForward} />
-    </li>
+    <CardNavigation onBack={goBack} onForward={goForward} />
   );
 
   onConnected(ulRef, (ul) => {
@@ -88,8 +86,8 @@ function GoalCards(props: GoalCardsLayerProps) {
             key: 'uuid',
           }
         )}
-        {If(isLandscape, NavigationButtons)}
       </ul>
+      {If(isLandscape, NavigationButtons)}
       <div class={classes.buttonRow}>
         {If(hasGoals, () => (
           <Button

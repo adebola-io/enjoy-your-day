@@ -23,6 +23,15 @@
   }
 }
 
+.startOutlet {
+  /* The current step fills the screen, and its parts can share one cell
+     (a step's back button sits over its form). */
+  display: grid;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  grid-area: 1 / 1;
+}
+
 .nameForm {
   display: grid;
   padding-block-start: calc(var(--block-padding) * 2);
@@ -73,6 +82,13 @@
   text-align: center;
   animation-fill-mode: backwards;
   view-transition-name: onboarding-subheading;
+}
+
+.nameFormInput {
+  /* Same width as the Continue button below it. */
+  @media (orientation: landscape) {
+    width: min(100%, 400px);
+  }
 }
 
 .nameSubmitButton {

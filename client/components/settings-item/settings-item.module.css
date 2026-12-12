@@ -121,6 +121,13 @@
   margin: 0;
   grid-template-columns: 1fr;
   grid-template-rows: repeat(10, min-content);
+
+  /* Wide screens: a centred column like the other pages, so a row's
+     caret or switch stays near its label. */
+  @media (orientation: landscape) {
+    width: min(100%, 48rem);
+    justify-self: center;
+  }
 }
 
 .listHeading {

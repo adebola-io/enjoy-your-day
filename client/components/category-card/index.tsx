@@ -13,11 +13,10 @@ export interface CategoryCardProps {
 
 export function CategoryCard(props: CategoryCardProps) {
   const { category, index } = props;
-  const { isDark, selectedCategories } = useAppState();
+  const { selectedCategories } = useAppState();
   const isSelected = Cell.derived(() => {
     return selectedCategories.get().includes(category.name);
   });
-  const darkModeClass = Cell.derived(() => (isDark.get() ? classes.dark : ''));
   const categoryStyles = {
     '--category-color': category.theme,
     animationDelay: Cell.derived(() => `${index.get() * 0.02 + 0.1}s`),
@@ -33,14 +32,14 @@ export function CategoryCard(props: CategoryCardProps) {
   return (
     <label
       data-is-selected={isSelected}
-      class={[classes.category, darkModeClass]}
+      class={classes.category}
       style={categoryStyles}
     >
       <input type="checkbox" checked={isSelected} onChange={selectCategory} />
       <InlinedIcon
         Icon={category.icon}
         title="Illustrative Icon"
-        color="white"
+        color="currentColor"
         class={classes.categoryIcon}
       />
       {category.name}

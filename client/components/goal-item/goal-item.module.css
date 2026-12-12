@@ -52,7 +52,9 @@
 }
 
 .icon {
+  /* Square, so every icon gets the same box whatever its own shape. */
   width: 27px;
+  height: 27px;
   justify-self: center;
 }
 

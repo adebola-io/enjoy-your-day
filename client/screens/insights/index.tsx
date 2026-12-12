@@ -15,10 +15,32 @@ import { type InsightsTab, InsightsTabList } from './tab-list';
 
 type Status = 'pending' | 'error' | 'success';
 
+/** Shows one tab's panel; both sit side by side in the one scroller. */
+function scrollToTab(
+  container: HTMLElement,
+  heading: HTMLElement | null,
+  tab: InsightsTab,
+  instant: boolean
+) {
+  const left = tab === 'history' ? container.scrollWidth / 2 : 0;
+  // The tabs share one vertical scroll. Keep a collapsed heading collapsed,
+  // but open the other tab at its start rather than as far down as the
+  // first one was scrolled.
+  const tabContentTop = heading?.offsetHeight ?? 0;
+  // scrollIntoView() on a tab also scrolls vertically, whatever `block`
+  // says, so the container is scrolled directly.
+  container.scrollTo({
+    left,
+    top: Math.min(container.scrollTop, tabContentTop),
+    behavior: instant ? 'instant' : 'smooth',
+  });
+}
+
 export default function Insights() {
   const { dailyGoals } = useAppState();
   const isLandscape = useMatchMedia('(orientation: landscape)');
   const containerRef = Cell.source<HTMLDivElement | null>(null);
+  const headingRef = Cell.source<HTMLElement | null>(null);
   // Both panels sit side by side in one scroller; the one scrolled out of
   // view is inert so keyboard focus cannot wander into it.
   const historyIsShown = Cell.source(false);
@@ -40,20 +62,14 @@ export default function Insights() {
     vibrate();
     const container = containerRef.peek();
     if (!container) return;
-    const left = tab === 'history' ? container.scrollWidth / 2 : 0;
-    // scrollIntoView() on a tab also scrolls vertically, whatever `block`
-    // says, so the container is scrolled directly.
-    container.scrollTo({
-      left,
-      top: container.scrollTop,
-      behavior: isLandscape.peek() ? 'instant' : 'smooth',
-    });
+    const instant = isLandscape.peek();
+    scrollToTab(container, headingRef.peek(), tab, instant);
   };
 
   const Loaded = () =>
     If(overview, ({ cards, userBadge }) => (
       <>
-        <section data-stagger-children class={classes.heading}>
+        <section ref={headingRef} data-stagger-children class={classes.heading}>
           <Sparkles>
             <Icon name={userBadge.icon} class={classes.userBadgeIcon} />
           </Sparkles>

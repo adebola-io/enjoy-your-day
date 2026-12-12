@@ -1,5 +1,9 @@
 .button {
   --max-button-width: 800px;
+  --button-padding-block: min(6dvh, 18px);
+  /* Every variant has the same outer size: a border is taken out of the
+     padding instead of being added around it. */
+  box-sizing: border-box;
   display: grid;
   width: min(100%, var(--max-button-width));
   border: none;
@@ -9,7 +13,7 @@
   -webkit-touch-callout: none;
   place-content: center;
   place-items: center;
-  padding-block: min(6dvh, 18px);
+  padding-block: var(--button-padding-block);
 
   &:active {
     filter: brightness(0.9);
@@ -29,11 +33,13 @@
     border: 4px solid;
     color: inherit;
     background-color: transparent;
+    padding-block: calc(var(--button-padding-block) - 4px);
   }
 
   &[data-variant='primary'] {
     border: 3px solid;
     border-color: light-dark(initial, var(--space-cadet-50));
+    padding-block: calc(var(--button-padding-block) - 3px);
     color: light-dark(var(--space-cadet-500), white);
     background-color: light-dark(white, transparent);
   }
@@ -42,9 +48,10 @@
     border: 3px solid;
     color: light-dark(white, Canvas);
     background-color: light-dark(var(--space-cadet-500), white);
+    padding-block: calc(var(--button-padding-block) - 3px);
 
     html[data-is-dark] & {
-      border: none;
+      border-color: transparent;
     }
   }
 

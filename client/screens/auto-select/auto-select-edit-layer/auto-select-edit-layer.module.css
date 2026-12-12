@@ -127,7 +127,9 @@
   justify-self: center;
 }
 
-.searchInputContainer {
+/* Doubled to win over the search component's own styles, whatever
+   order the stylesheets load in. */
+.searchInputContainer:is(.searchInputContainer) {
   width: calc(100% - var(--inline-padding) * 2);
   margin: 0;
   border: 0;
@@ -139,9 +141,10 @@
   }
 }
 
-.autoComplete {
+.autoComplete:is(.autoComplete) {
   /* Container Block paddings + text size + border-widths + gap. */
   top: calc(min(6dvh, 18px) * 2 + 10px);
+  box-sizing: border-box;
   width: 100%;
   margin-inline: 0px;
 }

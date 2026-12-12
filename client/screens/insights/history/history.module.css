@@ -10,6 +10,13 @@
   &[data-state='success'] {
     grid-template-rows: 300px auto auto 1fr;
   }
+
+  /* Wide screens: inside the same margins as the heading and the overview,
+     rather than running from the navigation rail to the window edge. */
+  @media (orientation: landscape) {
+    box-sizing: border-box;
+    padding-inline: var(--side-padding);
+  }
 }
 
 .stepper {

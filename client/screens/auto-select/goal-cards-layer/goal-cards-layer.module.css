@@ -32,7 +32,7 @@
   grid-area: 1 / 1;
   translate: 0 calc(var(--goal-card-border-radius) * 1.5);
 
-  & > li:not(.navigationButtons) {
+  & > li {
     --apparent-index: calc(var(--total) - var(--index));
     position: sticky;
     top: calc((var(--index) + 1) * var(--goal-card-height) * 0.1);
@@ -52,7 +52,11 @@
       scroll-behavior: smooth;
       animation-name: var(--fade-inline);
       animation-duration: calc(var(--default-duration) * 2.5);
-      scroll-snap-align: start;
+      /* Centre, not start: cards are scaled from their centre as they
+         scroll, so the centre is the one point that stays put. Snapping to
+         the (scaled) start left the active card ~10% off and under the
+         arrows. */
+      scroll-snap-align: center;
       grid-area: 1 / calc(var(--index) + 1);
 
       @supports (animation-timeline: scroll(self inline)) {
@@ -85,26 +89,26 @@
   @media (orientation: landscape) {
     --goal-card-width: clamp(100px, 35dvw, 450px);
     --goal-card-height: clamp(100px, 35dvw, 450px);
+    /* A card's full width: content, padding and borders. */
+    --goal-card-outer-width: calc(
+      var(--goal-card-width) + var(--side-padding) +
+        var(--goal-card-border-width) * 2
+    );
     overflow-x: auto;
     overflow-y: hidden;
     width: unset;
-    padding-inline-start: var(--side-padding);
+    /* Room for the first and last cards to reach the centre. */
+    padding-inline: max(
+      var(--side-padding),
+      calc(50% - var(--goal-card-outer-width) / 2)
+    );
     grid-template-columns: repeat(var(--total), auto);
     grid-template-rows: 1fr;
     gap: calc(var(--side-padding) * 0.25);
     translate: 0;
     grid-area: 2 /1;
     scroll-snap-type: x mandatory;
-    scroll-snap-stop: always;
-    scroll-padding-inline-start: var(--side-padding);
     overscroll-behavior: none;
-
-    &::after {
-      display: block;
-      width: var(--goal-card-width);
-      content: '';
-      grid-area: 1 / calc(var(--total) + 1);
-    }
 
     @supports (animation-timeline: scroll(self inline)) {
       --scroll-focus-index: 0;
@@ -149,7 +153,9 @@
 
 .previousButton,
 .nextButton {
-  position: sticky;
+  /* Over the cards, at the edges of the view rather than inside the
+     scrolling list, so they never cover the card in focus. */
+  z-index: 1;
   display: grid;
   align-self: center;
   width: min(70px, 20dvh);
@@ -160,7 +166,7 @@
   background-color: white;
   box-shadow: 0px 0px 8px 1px #1b1b3a;
   place-items: center;
-  grid-area: 1 / 1;
+  grid-area: 2 / 1;
 
   &:active {
     filter: brightness(0.9);
@@ -174,11 +180,13 @@
 }
 
 .previousButton {
-  left: 0;
+  justify-self: start;
+  margin-inline-start: var(--side-padding);
 }
 
 .nextButton {
-  left: calc(100dvw - var(--side-padding) * 2 - min(70px, 20dvh));
+  justify-self: end;
+  margin-inline-end: var(--side-padding);
   rotate: 180deg;
 }
 
@@ -195,7 +203,8 @@
   animation: var(--fade-in-from-bottom) calc(var(--default-duration) * 1.2)
     var(--animation-delay) backwards;
   place-items: center;
-  grid-template-columns: auto auto;
+  /* Two equal halves, so Perfect and Edit match in width. */
+  grid-template-columns: 1fr 1fr;
   gap: var(--gap);
   justify-self: center;
   grid-area: 1 /1;
@@ -223,9 +232,4 @@
 
 .btnIcon {
   width: calc(var(--base-font-size) * 1.2);
-}
-
-/* Holds the arrows inside the list without adding a box to its layout. */
-.navigationButtons {
-  display: contents;
 }

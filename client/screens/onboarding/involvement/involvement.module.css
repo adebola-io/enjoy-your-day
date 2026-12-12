@@ -1,4 +1,5 @@
 .backButton {
+  align-self: start;
   grid-area: 1 / 1;
 }
 
@@ -6,7 +7,7 @@
   display: grid;
   overflow: hidden;
   padding-block-start: var(--block-padding);
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto 1fr auto;
   grid-template-columns: 1fr;
   grid-area: 1 / 1;
 
@@ -32,6 +33,12 @@
   grid-area: 3 / 1;
   scrollbar-width: none;
 
+  /* On wide screens the options stay a readable column. */
+  @media (orientation: landscape) {
+    width: min(100%, 40rem);
+    justify-self: center;
+  }
+
   &::-webkit-scrollbar {
     display: none;
   }
@@ -55,8 +62,8 @@
   height: min-content;
   margin-block-end: calc(var(--block-padding) * 1.5);
   opacity: 0;
-  isolation: isolate;
   pointer-events: none;
   justify-self: center;
-  grid-area: 3 / 1;
+  /* Its own row under the options, so it never covers one. */
+  grid-area: 4 / 1;
 }

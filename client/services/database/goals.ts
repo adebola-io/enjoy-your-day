@@ -153,6 +153,34 @@ const segment = (input: string) => {
     .map((s) => s.segment);
 };
 
+interface RankedGoal {
+  goal: GoalProps;
+  rank: number;
+}
+
+/** Whether one of the words in `text` starts with `query`. */
+const hasWordStartingWith = (text: string, query: string) => {
+  return segment(text).some((word) => word.startsWith(query));
+};
+
+/**
+ * How well a goal matches the whole query as typed, best first: its
+ * instruction starts with it, then a word of the instruction or title does,
+ * then the query names one of its categories, then it appears inside a word.
+ * Null when the query appears nowhere.
+ */
+const patternMatchRank = (goal: GoalProps, queryLower: string) => {
+  const title = goal.title.toLowerCase();
+  const instruction = goal.instruction.toLowerCase();
+  if (instruction.startsWith(queryLower)) return 0;
+  if (hasWordStartingWith(instruction, queryLower)) return 1;
+  if (hasWordStartingWith(title, queryLower)) return 2;
+  const categories = [...goal.categories].map((name) => name.toLowerCase());
+  if (categories.includes(queryLower)) return 3;
+  if (title.includes(queryLower) || instruction.includes(queryLower)) return 4;
+  return null;
+};
+
 export const autoCompleteGoals: AutoCompleteGoalsHandler = async (data) => {
   const { query, addedUuids, maxResults } = data.message;
   const goals = await dexie.goals.toArray();
@@ -160,29 +188,22 @@ export const autoCompleteGoals: AutoCompleteGoalsHandler = async (data) => {
   const queryLower = query.trim().toLowerCase();
   const queryWords = segment(queryLower);
 
-  const patternMatchResults = [];
+  const patternMatchResults: RankedGoal[] = [];
   const instructionWordsMatchResults = [];
   const titleWordsMatchResults = [];
 
+  // Every goal is looked at, so a better match later in the catalogue is
+  // never hidden behind weaker ones found first.
   for (const goal of goals) {
     if (addedUuids.includes(goal.uuid)) continue;
 
-    const goalTitleLower = goal.title.toLowerCase();
-    const goalInstructionLower = goal.instruction.toLowerCase();
-
-    const hasPatternMatch =
-      goalTitleLower.includes(queryLower) ||
-      goalInstructionLower.includes(queryLower) ||
-      goal.categories.has(queryLower);
-
-    if (hasPatternMatch) {
-      patternMatchResults.push(goal);
-      // Only the best kind of match can end the search early: stopping when
-      // a weaker list fills up would hide better matches further on.
-      if (patternMatchResults.length === maxResults) break;
+    const rank = patternMatchRank(goal, queryLower);
+    if (rank !== null) {
+      patternMatchResults.push({ goal, rank });
       continue;
     }
 
+    const goalInstructionLower = goal.instruction.toLowerCase();
     const instructionWords = segment(goalInstructionLower);
     const hasInstructionWordMatch = queryWords.every((word) =>
       instructionWords.some((iWord) => iWord.includes(word))
@@ -192,15 +213,18 @@ export const autoCompleteGoals: AutoCompleteGoalsHandler = async (data) => {
       continue;
     }
 
-    const titleWords = segment(goalTitleLower);
+    const titleWords = segment(goal.title.toLowerCase());
     const hasTitleWordsMatch = queryWords.every((word) =>
       titleWords.some((tWord) => tWord.includes(word))
     );
     if (hasTitleWordsMatch) titleWordsMatchResults.push(goal);
   }
 
+  // Stable: goals that match equally well keep their catalogue order.
+  patternMatchResults.sort((a, b) => a.rank - b.rank);
+
   const finalResults = [
-    ...patternMatchResults,
+    ...patternMatchResults.map((result) => result.goal),
     ...instructionWordsMatchResults,
     ...titleWordsMatchResults,
   ].slice(0, maxResults);

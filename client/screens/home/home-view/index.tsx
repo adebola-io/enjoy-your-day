@@ -9,7 +9,7 @@ import { vibrate } from '#/library/utils';
 import { extraGoalsPageQuery } from '#/screens/extra-goals';
 import GoalDetailsDrawer from '#/screens/extra-goals/goal-details';
 import { triggerNotification } from '#/services/notifications';
-import { If, onSetup } from 'retend';
+import { Cell, If, onSetup } from 'retend';
 import { DayProgress, GoalsCompletedBadge } from './day-progress';
 import { GoalDetailsButtons } from './goal-details-buttons';
 import GoalForfeitDrawer from './goal-forfeit';
@@ -29,6 +29,10 @@ export default function HomeView() {
   const { goalsCompleted, timeOfDay } = appState;
   const query = useQuery();
   const extraGoalsScreenIsOpen = query.has(extraGoalsPageQuery);
+  // The same button closes the view it opened (its plus turns into a cross).
+  const addButtonTitle = Cell.derived(() =>
+    extraGoalsScreenIsOpen.get() ? 'Close' : 'Add a goal'
+  );
   let celebration: ReturnType<typeof setTimeout> | undefined;
 
   const celebrate = (completed: boolean) => {
@@ -73,7 +77,7 @@ export default function HomeView() {
       <FloatingActionButton
         block="end"
         inline="end"
-        title="Add a goal"
+        title={addButtonTitle}
         data-open={extraGoalsScreenIsOpen}
         class={classes.addGoalButton}
         onClick={toggleExtraGoalScreen}

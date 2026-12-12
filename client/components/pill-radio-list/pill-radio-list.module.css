@@ -30,6 +30,8 @@
   transition: border-color calc(var(--default-duration) * 0.5);
   place-items: center;
   grid-auto-flow: column;
+  /* Equal segments, whatever each label's length. */
+  grid-auto-columns: minmax(0, 1fr);
 
   &::before {
     display: block;

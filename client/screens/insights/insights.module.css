@@ -58,7 +58,8 @@
     }
 
     @media (orientation: landscape) {
-      overflow: hidden;
+      /* Scrolls down like on phones; sideways only through the tabs. */
+      overflow-y: auto;
       height: 100dvh;
     }
 

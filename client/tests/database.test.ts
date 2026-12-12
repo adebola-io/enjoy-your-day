@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
-import type { GoalStateSerialized } from '#/data/entities';
+import type { GoalProps, GoalStateSerialized } from '#/data/entities';
 import { dexie } from '#/services/database/dexie';
-import { recordGoalState } from '#/services/database/goals';
+import { autoCompleteGoals, recordGoalState } from '#/services/database/goals';
 import { insightsOverview } from '#/services/database/insights';
 import { updateGoalCatalogue } from '#/services/database/update';
 import { Temporal } from 'temporal-polyfill';
@@ -202,5 +202,57 @@ describe('goal catalogue updates', () => {
       loadedChunk: 1,
     });
     expect(await dexie.goals.count()).toBe(1);
+  });
+});
+
+describe('goal search', () => {
+  const storedGoal = (
+    uuid: string,
+    title: string,
+    instruction: string
+  ): GoalProps => ({
+    uuid,
+    title,
+    instruction,
+    info: '',
+    icon: 'cookie',
+    color: '#003f5c',
+    involvement: 1,
+    dateAdded: new Date(0),
+    categories: new Set(['Wellness']),
+  });
+
+  const search = async (query: string) => {
+    const results = await autoCompleteGoals({
+      id: 'test',
+      message: {
+        type: 'goals.autocomplete',
+        query,
+        addedUuids: [],
+        maxResults: 5,
+      },
+    });
+    return results.map((goal) => goal.instruction);
+  };
+
+  it('puts goals that start with the query before ones that only contain it', async () => {
+    await dexie.goals.bulkAdd([
+      // Earlier in the catalogue, and only a match inside a word.
+      storedGoal('a', 'Thread Lightly', 'Win an argument on the internet.'),
+      storedGoal('b', 'Spread Joy', 'Compliment a stranger.'),
+      storedGoal('c', 'Page Turner', "Read a bestseller's first chapter."),
+      storedGoal('d', 'Wise Words', 'Find and read a positive quote.'),
+    ]);
+    expect(await search('read')).toEqual([
+      "Read a bestseller's first chapter.",
+      'Find and read a positive quote.',
+      'Win an argument on the internet.',
+      'Compliment a stranger.',
+    ]);
+  });
+
+  it('finds goals by category name, whatever its case', async () => {
+    await dexie.goals.bulkAdd([storedGoal('a', 'Calm', 'Breathe slowly.')]);
+    expect(await search('wellness')).toEqual(['Breathe slowly.']);
   });
 });

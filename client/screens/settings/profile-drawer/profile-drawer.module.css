@@ -104,6 +104,47 @@
 
   @media (orientation: landscape) {
     --drawer-visible-height: min-content;
+
+    /* Here the drawer is a dialog as tall as its content, not a sheet that
+       grows to the full screen, so Save stays at the bottom of it (moving
+       it down a screen's height would put it outside the dialog), and the
+       category list ends above it. */
+    &[data-involvement-level-focused],
+    &[data-username-focused],
+    &[data-categories-focused] {
+      .closeButton {
+        translate: none;
+      }
+    }
+
+    .involvementLevelsFieldset {
+      top: var(--drawer-knob-area);
+      inset-inline: 0;
+      box-sizing: border-box;
+      overflow-y: auto;
+      height: calc(
+        var(--drawer-content-height) - var(--drawer-knob-area) -
+          var(--close-button-top-margin) - var(--close-button-size) -
+          var(--drawer-content-padding-bottom)
+      );
+      padding-block: 0.25rem;
+      padding-inline: min(var(--side-padding), 1.5rem);
+
+      /* Tighter than on a phone, so all three fit above Save. */
+      & > label {
+        margin-block-end: 0.75rem;
+      }
+    }
+
+    .categoryList {
+      box-sizing: border-box;
+      max-height: calc(
+        var(--drawer-content-height) - var(--drawer-knob-area) -
+          var(--close-button-top-margin) - var(--close-button-size) -
+          var(--drawer-content-padding-bottom)
+      );
+      padding-block-end: var(--block-padding);
+    }
   }
 }
 
@@ -186,6 +227,12 @@
     border: none;
     box-shadow: none;
   }
+
+  /* The underline that grows in under the name marks focus here; the
+     general focus ring would run into the edges of the drawer. */
+  &:focus-visible {
+    outline: none;
+  }
 }
 
 .involvementLevel {
@@ -248,6 +295,8 @@
 
 .selectedCategory,
 .restIndicator {
+  /* A list item like the categories beside it, but without a bullet. */
+  list-style: none;
   color: var(--space-cadet-500);
   border-radius: 1rem;
   outline: 1px solid;
@@ -315,22 +364,19 @@
   display: none;
   overflow-y: auto;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: center;
   max-height: calc(var(--drawer-content-height));
   padding-block-start: var(--drawer-content-padding-top);
-  padding-block-end: calc(var(--block-padding) * 3);
+  /* Room to scroll the last row clear of the Save button over the list. */
+  padding-block-end: calc(var(--block-padding) * 3 + 1.5rem);
   animation: var(--fade-in) var(--drawer);
-  padding-inline: var(--side-padding);
+  /* The side padding is sized for the window; inside the narrower dialog
+     on wide screens it would leave room for one chip per row. */
+  padding-inline: min(var(--side-padding), 1.5rem);
   gap: 8px;
 
-  & > label {
-    &:has(:checked) {
-      outline-color: transparent;
-    }
-
-    img {
-      filter: invert(1);
-    }
+  & > label:has(:checked) {
+    outline-color: transparent;
   }
 
   &::-webkit-scrollbar {

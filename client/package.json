@@ -5,16 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5229",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc -p worker && vite build",
     "preview": "vite preview --port 5229",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p worker",
     "lint": "oxlint .",
     "test": "vitest run",
-    "add-uuids": "node scripts/add-uuid.ts"
+    "add-uuids": "node scripts/add-uuid.ts",
+    "deploy": "pnpm run build && wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply enjoy-your-day-db --local",
+    "db:migrate-prod": "wrangler d1 migrations apply enjoy-your-day-db --remote"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",
     "dexie": "^4.4.7",
+    "hono": "^5.0.1",
     "retend": "https://pkg.pr.new/resuite/retend@6e77198",
     "retend-server": "https://pkg.pr.new/resuite/retend/retend-server@6e77198",
     "retend-utils": "https://pkg.pr.new/resuite/retend/retend-utils@6e77198",
@@ -23,6 +27,8 @@
     "temporal-polyfill": "^1.0.9"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.2",
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^22.19.0",
     "fake-indexeddb": "^6.2.5",
@@ -33,6 +39,11 @@
     "typescript": "^5.9.3",
     "vite": "^8.0.0",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^4.0.0"
+    "vitest": "^4.0.0",
+    "wrangler": "^4.173.1"
+  },
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22"
   }
 }

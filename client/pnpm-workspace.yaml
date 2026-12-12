@@ -1,3 +1,12 @@
+packages:
+  - '.'
+
 # Retend's preview builds depend on a preview build of @adbl/cells by URL
 # (pkg.pr.new), which pnpm blocks in sub-dependencies by default.
 blockExoticSubdeps: false
+
+# Install scripts that are allowed to run: the Workers runtime (local dev
+# and preview) and esbuild.
+onlyBuiltDependencies:
+  - esbuild
+  - workerd

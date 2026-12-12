@@ -120,11 +120,15 @@
 }
 
 /* Scrolls on short screens, with room to scroll the last suggestion clear
-   of the close button. */
+   of the close button, which stays where the add button was (above the
+   hidden navigation bar) so it does not move under the finger. */
 .suggestions {
   overflow-y: auto;
   min-height: 0;
-  padding-block-end: calc(var(--floating-button-size) + var(--block-padding));
+  padding-block-end: calc(
+    var(--floating-button-size) + var(--block-padding) * 2 +
+      var(--navbar-height)
+  );
 
   /* The list takes the height of its rows instead of being capped at the
      scroller's, so the rows count towards what can be scrolled. */

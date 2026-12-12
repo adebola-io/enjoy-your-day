@@ -12,7 +12,7 @@ _Enjoy Your Day_ is a simple offline web app for tracking daily goals. It is a p
 
 ## 🚀 Deployment
 
-The stage application is deployed on [dev.enjoyyourday.live/](https://dev.enjoyyourday.live/).
+The app runs on a Cloudflare Worker: [enjoy-your-day.adebolaakomolafe.workers.dev](https://enjoy-your-day.adebolaakomolafe.workers.dev/). The Worker serves the built app and the push notification API under `/__api`.
 
 ## ✨ Features
 
@@ -25,12 +25,11 @@ The stage application is deployed on [dev.enjoyyourday.live/](https://dev.enjoyy
 
 ### 🛠️ Prerequisites
 
-The app is a progressive web application. Majority of the functionality lies in the client that runs in the browser. This client is built using the following technologies, among others:
+The app is a progressive web application. Most of the functionality lies in the client that runs in the browser; a Cloudflare Worker serves it and the push notification API. It is built using the following technologies, among others:
 
 - [pnpm](https://pnpm.io/)
 - [Vite](https://vitejs.dev/)
-- [Rust](https://www.rust-lang.org/)
-- [Axum](https://github.com/tokio-rs/axum)
+- [Cloudflare Workers](https://developers.cloudflare.com/workers/) with [Hono](https://hono.dev/) and [D1](https://developers.cloudflare.com/d1/), deployed with [Wrangler](https://developers.cloudflare.com/workers/wrangler/)
 - [TypeScript](https://www.typescriptlang.org/)
 - [CSS Modules](https://github.com/css-modules/css-modules)
 - [Retend](https://github.com/resuite/retend) (`retend`, `retend-web`, `retend-utils`, `retend-server` for static generation of the first screen, and `retend-web-devtools`), and
@@ -40,11 +39,8 @@ The app is a progressive web application. Majority of the functionality lies in 
 
 Ensure you have the following dependencies installed on your system:
 
-- [Node.js](https://nodejs.org/) (20.19+ or 22.12+)
-- [pnpm](https://pnpm.io/)
-- [Rust](https://www.rust-lang.org/tools/install)
-- [Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html)
-- `pkg-config` and `libssl-dev` (required for building some Rust dependencies)
+- [Node.js](https://nodejs.org/) 22 (see `client/.node-version`)
+- [pnpm](https://pnpm.io/) 10 (pinned in `client/package.json`)
 
 ### 🎨 Design
 
@@ -58,18 +54,22 @@ To get started, you need to clone the repository and install the dependencies.
 git clone https://github.com/adebola-io/enjoy-your-day.git
 ```
 
-## 🌐 Environment Variables
+## 🌐 Configuration
 
-The following environment variables are required for the client:
+The Worker is configured in `client/wrangler.toml`: the app's static files
+(unknown paths get the app), the D1 database `enjoy-your-day-db`, and a
+cron trigger that sends each minute's scheduled notifications.
 
-- `VITE_API_URL`: The URL of the Notification Scheduler API server.
+Secrets, set with `npx wrangler secret put <NAME>` in the client folder:
 
-The following are required for the server:
+- `FIREBASE_SERVICE_ACCOUNT`: the Firebase service account JSON, used to
+  send notifications through Firebase Cloud Messaging.
+- `ADMIN_PASSWORD`: guards `/__api/users` and `/__api/notify`.
 
-- `ADMIN_PASSWORD`: A password for the admin user, for testing notifications.
-- `PORT`: The port to run the server on.
+For local development, put them in `client/.dev.vars` (not committed).
 
-Ensure these variables are set in your environment before running the project.
+`VITE_API_URL` can point the client at another API; by default it uses the
+Worker's own `/__api`.
 
 ### 🚀 Running the Project
 
@@ -81,8 +81,8 @@ In the client folder:
 pnpm install
 pnpm dev          # development server on http://localhost:5229 (with Retend DevTools)
 pnpm build        # typecheck, then build; the welcome screen is pre-rendered (SSG)
-pnpm preview      # serve the production build
-pnpm test         # unit tests for the database logic
+pnpm preview      # serve the production build on the local Workers runtime
+pnpm test         # unit tests (database, stored values, Worker API checks)
 pnpm lint         # oxlint with the Retend rules
 ```
 
@@ -92,21 +92,22 @@ builds depend on a preview of `@adbl/cells` by URL, which is why
 
 Only the welcome screen (`/`) is generated at build time; it is hydrated in
 the browser. Every other page reads data kept on the device, so it is
-rendered on the client. Hosts must serve `index.html` for unknown paths.
+rendered on the client. The Worker serves `index.html` for unknown paths.
 
-#### Server
+#### Worker
 
-To run the server, run the following command in the server folder:
-
-```sh
-cargo build
-```
-
-To run the server, run the following command in the server folder:
+In the client folder:
 
 ```sh
-cargo run
+pnpm db:migrate        # apply D1 migrations locally
+pnpm build && pnpm preview   # the app and API on the local Workers runtime
+pnpm db:migrate-prod   # apply D1 migrations to Cloudflare
+pnpm run deploy        # build, then `wrangler deploy`
 ```
+
+The API (`client/worker/`) offers `POST /__api/register`,
+`DELETE /__api/delete`, `POST /__api/notify` and `GET /__api/users`, as the
+earlier Rust server did.
 
 ## 🤝 Contributing
 

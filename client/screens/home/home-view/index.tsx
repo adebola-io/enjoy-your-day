@@ -9,7 +9,7 @@ import { vibrate } from '#/library/utils';
 import { extraGoalsPageQuery } from '#/screens/extra-goals';
 import GoalDetailsDrawer from '#/screens/extra-goals/goal-details';
 import { triggerNotification } from '#/services/notifications';
-import { Cell, If, onSetup } from 'retend';
+import { If, onSetup } from 'retend';
 import { DayProgress, GoalsCompletedBadge } from './day-progress';
 import { GoalDetailsButtons } from './goal-details-buttons';
 import GoalForfeitDrawer from './goal-forfeit';
@@ -29,9 +29,6 @@ export default function HomeView() {
   const { goalsCompleted, timeOfDay } = appState;
   const query = useQuery();
   const extraGoalsScreenIsOpen = query.has(extraGoalsPageQuery);
-  // The extra goals view hides the navigation bar, so the button (its close
-  // button then) drops to the bottom, clear of the suggestions.
-  const fabAvoidsNavbar = Cell.derived(() => !extraGoalsScreenIsOpen.get());
   let celebration: ReturnType<typeof setTimeout> | undefined;
 
   const celebrate = (completed: boolean) => {
@@ -77,7 +74,6 @@ export default function HomeView() {
         block="end"
         inline="end"
         title="Add a goal"
-        avoidNavbar={fabAvoidsNavbar}
         data-open={extraGoalsScreenIsOpen}
         class={classes.addGoalButton}
         onClick={toggleExtraGoalScreen}

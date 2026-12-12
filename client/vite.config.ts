@@ -2,6 +2,7 @@
 /// <reference types="vitest/config" />
 
 import path from 'node:path';
+import { cloudflare } from '@cloudflare/vite-plugin';
 import { retendSSG } from 'retend-server/plugin';
 import { retend } from 'retend-web/plugins/vite';
 import { defineConfig } from 'vite';
@@ -29,6 +30,9 @@ export default defineConfig({
       pages: ['/'],
       routerModulePath: './router.ts',
     }),
+    // Builds the Worker (worker/index.ts, wrangler.toml) that serves the app
+    // and the notification API. Left out of unit tests, which run in Node.
+    ...(process.env.VITEST ? [] : [cloudflare()]),
     VitePWA({
       registerType: 'autoUpdate',
       devOptions: { enabled: false },
@@ -38,6 +42,7 @@ export default defineConfig({
         // left to the browser.
         globPatterns: ['**/*.{js,css,html,svg,woff2}', 'json/*.json'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/__api/],
       },
       manifest,
     }),

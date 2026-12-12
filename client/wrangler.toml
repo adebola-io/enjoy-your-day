@@ -1,0 +1,27 @@
+# Enjoy Your Day: one Worker for the app's static files and the push
+# notification API (/__api). Built by Vite with @cloudflare/vite-plugin.
+name = "enjoy-your-day"
+compatibility_date = "2026-12-01"
+main = "./worker/index.ts"
+
+[assets]
+# Every page but "/" renders in the browser, so unknown paths get the app.
+not_found_handling = "single-page-application"
+run_worker_first = ["/__api", "/__api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "enjoy-your-day-db"
+database_id = "eff4bcb1-7382-40ee-97bc-440c06fe0988"
+migrations_dir = "migrations"
+
+# Sends the notifications scheduled for each minute.
+[triggers]
+crons = ["* * * * *"]
+
+[observability]
+enabled = true
+
+# Secrets (set with `wrangler secret put`):
+# - FIREBASE_SERVICE_ACCOUNT: the Firebase service account JSON
+# - ADMIN_PASSWORD: guards /__api/users and /__api/notify

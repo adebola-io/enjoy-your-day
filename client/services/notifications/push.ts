@@ -1,6 +1,7 @@
 import { BADGE_URL } from '#/data/constants';
 import type {
   FullNotificationOptions,
+  NotificationAction,
   NotificationData,
   PushEvent,
 } from './types';
@@ -32,7 +33,7 @@ export async function handlePushNotification(
     notification.body ?? 'This is a push message from Enjoy Your Day.';
   const icon = notification.icon ?? data?.icon;
   const image = notification.image ?? data?.image;
-  const actions = data?.actions ?? [];
+  const actions = readActions(data?.actions);
   const requireInteraction = data?.requireInteraction ?? false;
   const silent = data?.silent ?? false;
   const vibrate = data?.vibrate ?? [];
@@ -51,4 +52,16 @@ export async function handlePushNotification(
     data: { url },
   };
   await self.registration.showNotification(title, options);
+}
+
+/** FCM data values are strings, so actions may arrive as JSON. */
+function readActions(actions: unknown): NotificationAction[] {
+  if (Array.isArray(actions)) return actions as NotificationAction[];
+  if (typeof actions !== 'string') return [];
+  try {
+    const parsed: unknown = JSON.parse(actions);
+    return Array.isArray(parsed) ? (parsed as NotificationAction[]) : [];
+  } catch {
+    return [];
+  }
 }

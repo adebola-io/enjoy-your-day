@@ -3,7 +3,12 @@
     "target": "ESNext",
     "useDefineForClassFields": true,
     "module": "ESNext",
-    "lib": ["ESNext", "DOM", "DOM.Iterable", "WebWorker.ImportScripts"],
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable",
+      "WebWorker.ImportScripts"
+    ],
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
@@ -15,13 +20,26 @@
     "noFallthroughCasesInSwitch": true,
     "jsx": "react-jsx",
     "jsxImportSource": "retend",
-    "types": ["retend-web/jsx-runtime", "vite/client", "vite-plugin-pwa/client"],
+    "types": [
+      "retend-web/jsx-runtime",
+      "vite/client",
+      "vite-plugin-pwa/client"
+    ],
     "baseUrl": ".",
     "paths": {
-      "#/*": ["./*"]
+      "#/*": [
+        "./*"
+      ]
     },
     "skipLibCheck": true
   },
-  "include": ["."],
-  "exclude": ["node_modules", "dist", "dev-dist"]
+  "include": [
+    "."
+  ],
+  "exclude": [
+    "dev-dist",
+    "dist",
+    "node_modules",
+    "worker"
+  ]
 }
